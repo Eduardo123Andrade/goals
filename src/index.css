@@ -334,6 +334,7 @@ button.danger {
   display: grid;
   gap: 0.5rem;
   margin: 0;
+  min-width: 0;
 }
 
 .entry header {
@@ -354,7 +355,11 @@ button.danger {
 .entry-form input {
   width: 0;
   flex: 1;
-  min-width: 4rem;
+  min-width: 2.5rem;
+}
+
+.entry-form button {
+  padding: 0.5rem 0.65rem;
 }
 
 .progress {
@@ -389,4 +394,153 @@ button.danger {
 .log-row .points {
   margin-left: auto;
   font-weight: 600;
+}
+
+/* ---------- Fase 4: painel ---------- */
+
+.viz-root {
+  --viz-surface: #ffffff;
+  --viz-text-secondary: #666666;
+  --viz-grid: #e6e6e6;
+  --viz-axis: #c4c4c4;
+  --viz-hover: rgb(0 0 0 / 0.05);
+  --viz-reference: #8a8a8a;
+  --viz-series-1: #257de0;
+  --status-good: #0a7d1f;
+  --status-warning: #a15c00;
+}
+
+@media (prefers-color-scheme: dark) {
+  .viz-root {
+    --viz-surface: #191919;
+    --viz-text-secondary: #9c9c9c;
+    --viz-grid: #2e2e2e;
+    --viz-axis: #4a4a4a;
+    --viz-hover: rgb(255 255 255 / 0.06);
+    --viz-reference: #8a8a8a;
+    --viz-series-1: #338ced;
+    --status-good: #3fbf55;
+    --status-warning: #e8a23a;
+  }
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.kpi {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+  margin: 0;
+}
+
+.kpi-label {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.kpi-value {
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi.hero .kpi-value {
+  font-size: 3rem;
+  line-height: 1.1;
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 0.75rem;
+}
+
+.chart {
+  margin: 0;
+}
+
+.chart figcaption {
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+
+.table-view {
+  margin: 0.5rem 0 1.5rem;
+}
+
+.table-view summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.table-view table {
+  border-collapse: collapse;
+  margin-top: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.table-view th,
+.table-view td {
+  padding: 0.25rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+}
+
+.table-view th:first-child,
+.table-view td:first-child {
+  text-align: left;
+}
+
+.meter-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 2fr) minmax(100px, 3fr) 3.5rem minmax(150px, 2fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 0;
+}
+
+.meter-row.head {
+  grid-template-columns: minmax(160px, 2fr) minmax(100px, 3fr) 3.5rem minmax(150px, 2fr);
+  font-weight: 600;
+}
+
+.meter-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.meter-group .progress-fill {
+  background: var(--viz-series-1);
+}
+
+.status {
+  font-size: 0.85rem;
+}
+
+/* Cor de status só no ícone; o texto fica nas cores de texto. */
+.status.done .status-icon,
+.status.ahead .status-icon {
+  color: var(--status-good);
+}
+
+.status.behind .status-icon {
+  color: var(--status-warning);
+}
+
+@media (max-width: 640px) {
+  .meter-row,
+  .meter-row.head {
+    grid-template-columns: 1fr 3.5rem;
+  }
+
+  .meter-row .progress {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }

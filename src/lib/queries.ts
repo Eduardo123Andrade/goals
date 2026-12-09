@@ -1,4 +1,5 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { DashboardResponse } from "../../shared/dashboard";
 import type {
   Cycle,
   CycleCreate,
@@ -36,6 +37,7 @@ export const keys = {
   logs: (cycleId: string, date?: string) => ["logs", cycleId, date ?? "all"] as const,
   allLogs: ["logs"] as const,
   points: ["points"] as const,
+  dashboard: (cycleId: string, today: string) => ["cycles", cycleId, "dashboard", today] as const,
 };
 
 export const useCycles = () => useQuery({ queryKey: keys.cycles, queryFn: () => api.get<Cycle[]>("/cycles") });
@@ -110,3 +112,10 @@ function useLogMutation<V, R>(fn: (v: V) => Promise<R>) {
 export const useCreateLog = () => useLogMutation((v: LogCreate) => api.post<LogCreated>("/logs", v));
 export const useUndoLog = () =>
   useLogMutation((id: string) => apiFetch<LogUndone>(`/logs/${id}`, { method: "DELETE" }));
+
+/** Painel do ciclo. Fica sob a chave "cycles" para ser invalidado por cadastros e registros. */
+export const useDashboard = (cycleId: string, today: string) =>
+  useQuery({
+    queryKey: keys.dashboard(cycleId, today),
+    queryFn: () => api.get<DashboardResponse>(`/dashboard/${cycleId}?today=${today}`),
+  });
