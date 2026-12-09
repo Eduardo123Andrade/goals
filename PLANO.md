@@ -90,8 +90,7 @@ Camadas: **rota** (valida entrada com Zod, chama serviço) → **serviço** (reg
 
 ### Testes
 
-- `services/`: Vitest puro (pontos, bônus, progresso ponderado, ritmo).
-- Rotas: `@cloudflare/vitest-pool-workers` com D1 em memória — inclui teste de isolamento entre dois usuários.
+Ver seção **Testes** abaixo.
 
 ## Telas (v1)
 
@@ -114,7 +113,36 @@ Camadas: **rota** (valida entrada com Zod, chama serviço) → **serviço** (reg
 | 6 | Exportação/backup do banco local | dados sobrevivem a reinício e há backup |
 | 7 (futuro) | Deploy no Cloudflare + PWA | app publicado, instalado no celular |
 
-Testes: Vitest para as regras de pontos/progresso (funções puras) e para a API com o ambiente de Workers.
+Cada fase só fecha com os testes dela passando no CI.
+
+## Testes
+
+Tudo com **Vitest** (mesma ferramenta no back e no front) + **Playwright** para ponta a ponta.
+
+| Camada | Ferramenta | O que cobre | Onde |
+|---|---|---|---|
+| Regras de negócio | Vitest puro | pontos, bônus de conclusão (uma vez só, estorno ao desfazer), modo `position`, progresso ponderado, ritmo necessário, saldo | `worker/services/*.test.ts` |
+| API | Vitest + `@cloudflare/vitest-pool-workers` | rotas reais rodando no workerd com D1 isolado por teste e migrations aplicadas: validação, 401/404/409, transações, **isolamento entre usuários** | `worker/routes/*.test.ts` |
+| Front (componentes) | Vitest + Testing Library + MSW | formulários, botões de registro rápido, estados de carregando/erro, loja bloqueando resgate sem saldo | `src/**/*.test.tsx` |
+| Ponta a ponta | Playwright | fluxos completos no navegador contra `wrangler dev`: criar ciclo → registrar → ver painel → resgatar | `e2e/` |
+
+### Login nos testes
+
+O Google não entra em nenhum teste automatizado.
+- **API:** helper `createTestUser()` grava usuário + sessão direto no D1 e devolve o cookie.
+- **E2E:** rota `POST /api/test/login` que só existe quando `ENVIRONMENT=test` (nunca registrada em dev/prod), cria a sessão e devolve o cookie; o Playwright usa isso no `storageState`.
+
+### Abordagem
+
+- **TDD nas regras de negócio**: os testes de `services/` são escritos antes do código — é onde mora o risco (pontos errados, bônus duplicado, saldo negativo).
+- Dados de teste via *factories* (`makeCycle`, `makeGoal`, …), sem depender de seed fixo.
+- Datas controladas (`vi.setSystemTime`) para ritmo e "hoje".
+- Cobertura mínima de 90% em `services/`; no resto, cobrir os fluxos, sem meta numérica.
+
+### Scripts e CI
+
+- `npm test` (unit + API + componentes), `npm run test:e2e`, `npm run typecheck`, `npm run lint`.
+- **GitHub Actions** em cada push/PR: typecheck, lint, testes e build; E2E com Playwright num job separado.
 
 ## Login com Google — configuração
 
@@ -126,9 +154,9 @@ Testes: Vitest para as regras de pontos/progresso (funções puras) e para a API
 3. Colocar em `.dev.vars` (fora do git): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=http://localhost:8787`.
 4. Testes automatizados não usam o Google: criam usuário e sessão direto no D1 de teste.
 
-## Arquivos atuais
+## Referência
 
-`index.html` e `seed.js` são do protótipo anterior. Proposta: mover para `referencia/` e não usá-los no app novo.
+`referencia/` guarda o protótipo anterior (`index.html`) e os dados da planilha (`seed.js`); não são usados pelo app novo.
 
 ## Em aberto
 
