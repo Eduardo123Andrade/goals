@@ -1,26 +1,73 @@
 import { render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { App } from "./App";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AppRoutes } from "./App";
 
-afterEach(() => vi.unstubAllGlobals());
+type Session = { user: { name: string; image: string | null } } | null;
 
-describe("App", () => {
-  it("mostra o status da API quando ela responde", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(JSON.stringify({ ok: true, environment: "test", db: { now: "2026-12-09 12:00:00" } })),
-        ),
-    );
-    render(<App />);
-    expect(await screen.findByText(/API ok \(test\)/)).toBeInTheDocument();
+const state = vi.hoisted(() => ({ session: null as Session, isPending: false }));
+const signInWithGoogle = vi.hoisted(() => vi.fn());
+
+vi.mock("./lib/auth-client", () => ({
+  authClient: { useSession: () => ({ data: state.session, isPending: state.isPending }) },
+  signInWithGoogle,
+  signOut: vi.fn(),
+}));
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AppRoutes />
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  state.session = null;
+  state.isPending = false;
+  signInWithGoogle.mockReset();
+});
+
+describe("rotas protegidas", () => {
+  it("sem sessão, redireciona para o login", () => {
+    renderAt("/");
+    expect(screen.getByRole("button", { name: "Entrar com Google" })).toBeInTheDocument();
   });
 
-  it("mostra erro quando a API falha", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 500 })));
-    render(<App />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("API respondeu 500");
+  it("com sessão, mostra a página inicial e o nome do usuário", () => {
+    state.session = { user: { name: "Ana Souza", image: null } };
+    renderAt("/");
+    expect(screen.getByRole("heading", { name: "Olá, Ana!" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
+  });
+
+  it("enquanto carrega a sessão, não redireciona", () => {
+    state.isPending = true;
+    renderAt("/");
+    expect(screen.getByText("Carregando…")).toBeInTheDocument();
+  });
+
+  it("logado, /login volta para o início", () => {
+    state.session = { user: { name: "Ana", image: null } };
+    renderAt("/login");
+    expect(screen.getByRole("heading", { name: "Olá, Ana!" })).toBeInTheDocument();
+  });
+});
+
+describe("login", () => {
+  it("botão inicia o login com Google", async () => {
+    signInWithGoogle.mockReturnValue(new Promise(() => {}));
+    renderAt("/login");
+    await userEvent.click(screen.getByRole("button", { name: "Entrar com Google" }));
+    expect(signInWithGoogle).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Redirecionando…" })).toBeDisabled();
+  });
+
+  it("mostra erro se o login falhar", async () => {
+    signInWithGoogle.mockResolvedValue({ error: { message: "Falhou" } });
+    renderAt("/login");
+    await userEvent.click(screen.getByRole("button", { name: "Entrar com Google" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Falhou");
   });
 });
