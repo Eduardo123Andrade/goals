@@ -175,3 +175,18 @@ export const logs = sqliteTable(
     uniqueIndex("logs_one_bonus_per_goal").on(t.goalId).where(sql`kind = 'bonus'`),
   ],
 );
+
+/** Resgates. Nome e custo são copiados para o histórico não mudar se a recompensa for editada/apagada. */
+export const redemptions = sqliteTable(
+  "redemptions",
+  {
+    id: id(),
+    userId: owner(),
+    rewardId: text("reward_id").references(() => rewards.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    icon: text("icon"),
+    cost: integer("cost").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().default(sql`(unixepoch('subsec') * 1000)`),
+  },
+  (t) => [index("redemptions_user_idx").on(t.userId)],
+);
