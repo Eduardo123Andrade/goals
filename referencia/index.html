@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Metas</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">🎯</span>
+      <h1 id="app-title">Minhas metas</h1>
+    </div>
+    <div class="hud" id="hud"></div>
+    <button class="icon-btn" id="theme-toggle" title="Alternar tema" aria-label="Alternar tema">◐</button>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-view="painel" class="active">Painel</button>
+    <button role="tab" data-view="registrar">Registrar</button>
+    <button role="tab" data-view="metas">Metas</button>
+    <button role="tab" data-view="loja">Loja</button>
+    <button role="tab" data-view="dados">Dados</button>
+  </nav>
+
+  <main id="view"></main>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script src="seed.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
