@@ -1,6 +1,6 @@
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
-import type { Cycle, Goal, Group, Reward } from "../shared/schemas";
+import type { Cycle, Goal, Group, LogEntry, Reward } from "../shared/schemas";
 
 /** Backend em memória para testes de tela; imita as regras principais da API. */
 export function createFakeDb() {
@@ -9,6 +9,7 @@ export function createFakeDb() {
     groups: [] as Group[],
     goals: [] as Goal[],
     rewards: [] as Reward[],
+    logs: [] as LogEntry[],
   };
 }
 
@@ -16,6 +17,10 @@ export const db = createFakeDb();
 
 let seq = 0;
 const nextId = (p: string) => `${p}-${++seq}`;
+const progressOf = (goalId: string) =>
+  db.logs.filter((l) => l.goalId === goalId && l.kind === "progress").reduce((s, l) => s + l.amount, 0);
+const badRequest = (message: string) =>
+  HttpResponse.json({ error: { code: "invalid_entry", message } }, { status: 400 });
 const notFound = () => HttpResponse.json({ error: { code: "not_found", message: "Não encontrado" } }, { status: 404 });
 
 export const handlers = [
@@ -38,7 +43,12 @@ export const handlers = [
     if (!cycle) return notFound();
     const groups = db.groups
       .filter((g) => g.cycleId === cycle.id)
-      .map((g) => ({ ...g, goals: db.goals.filter((goal) => goal.groupId === g.id) }));
+      .map((g) => ({
+        ...g,
+        goals: db.goals
+          .filter((goal) => goal.groupId === g.id)
+          .map((goal) => ({ ...goal, progress: progressOf(goal.id), completed: progressOf(goal.id) >= goal.target })),
+      }));
     return HttpResponse.json({ ...cycle, groups });
   }),
   http.post("/api/cycles/:id/:action", ({ params }) => {
@@ -58,6 +68,49 @@ export const handlers = [
     const goal: Goal = { id: nextId("m"), sort: db.goals.length, ...body };
     db.goals.push(goal);
     return HttpResponse.json(goal, { status: 201 });
+  }),
+  http.get("/api/points", () => {
+    const earned = db.logs.reduce((s, l) => s + l.points, 0);
+    return HttpResponse.json({ earned, spent: 0, balance: earned });
+  }),
+  http.get("/api/logs", ({ request }) => {
+    const date = new URL(request.url).searchParams.get("date");
+    return HttpResponse.json(db.logs.filter((l) => !date || l.date === date).toReversed());
+  }),
+  http.post("/api/logs", async ({ request }) => {
+    const body = (await request.json()) as { goalId: string; date: string; amount?: number; position?: number };
+    const goal = db.goals.find((g) => g.id === body.goalId);
+    if (!goal) return notFound();
+    const before = progressOf(goal.id);
+    const amount = goal.mode === "position" ? (body.position ?? 0) - before : (body.amount ?? 0);
+    if (amount <= 0) return badRequest(`A posição deve ser maior que a atual (${before})`);
+    const base = { goalId: goal.id, date: body.date, note: null, createdAt: Date.now() };
+    const log: LogEntry = {
+      ...base,
+      id: nextId("l"),
+      kind: "progress",
+      amount,
+      position: body.position ?? null,
+      points: amount * goal.pointsPerUnit,
+    };
+    db.logs.push(log);
+    const after = before + amount;
+    const hasBonus = db.logs.some((l) => l.goalId === goal.id && l.kind === "bonus");
+    let bonus: LogEntry | null = null;
+    if (before < goal.target && after >= goal.target && !hasBonus && goal.completionBonus > 0) {
+      bonus = { ...base, id: nextId("l"), kind: "bonus", amount: 0, position: null, points: goal.completionBonus };
+      db.logs.push(bonus);
+    }
+    return HttpResponse.json({ log, bonus, progress: after, completed: after >= goal.target }, { status: 201 });
+  }),
+  http.delete("/api/logs/:id", ({ params }) => {
+    const log = db.logs.find((l) => l.id === params.id);
+    if (!log) return notFound();
+    db.logs = db.logs.filter((l) => l.id !== log.id);
+    const goal = db.goals.find((g) => g.id === log.goalId);
+    const revokedBonus = Boolean(goal && progressOf(log.goalId) < goal.target);
+    if (revokedBonus) db.logs = db.logs.filter((l) => !(l.goalId === log.goalId && l.kind === "bonus"));
+    return HttpResponse.json({ revokedBonus, progress: progressOf(log.goalId) });
   }),
   http.get("/api/rewards", () => HttpResponse.json([...db.rewards].sort((a, b) => a.cost - b.cost))),
   http.post("/api/rewards", async ({ request }) => {

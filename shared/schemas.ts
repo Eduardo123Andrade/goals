@@ -47,6 +47,25 @@ export const rewardCreateSchema = z.object({
 });
 export const rewardUpdateSchema = rewardCreateSchema.partial();
 
+export const logCreateSchema = z
+  .object({
+    goalId: z.string().min(1),
+    date: isoDate,
+    amount: z
+      .number({ error: "Número inválido" })
+      .int("Use um número inteiro")
+      .min(1, "Mínimo 1")
+      .max(100_000)
+      .optional(),
+    position: nonNegativeInt(1_000_000).optional(),
+    note: z.string().trim().max(500).optional(),
+  })
+  .refine((v) => (v.amount === undefined) !== (v.position === undefined), {
+    message: "Informe a quantidade ou a posição",
+    path: ["amount"],
+  });
+
+export type LogCreate = z.input<typeof logCreateSchema>;
 export type CycleCreate = z.infer<typeof cycleCreateSchema>;
 export type CycleUpdate = z.infer<typeof cycleUpdateSchema>;
 export type GroupCreate = z.infer<typeof groupCreateSchema>;
@@ -78,8 +97,23 @@ export type Goal = {
   sort: number;
 };
 export type Group = { id: string; cycleId: string; name: string; weight: number; icon: string | null; sort: number };
-export type GroupWithGoals = Group & { goals: Goal[] };
+export type GoalWithProgress = Goal & { progress: number; completed: boolean };
+export type GroupWithGoals = Group & { goals: GoalWithProgress[] };
 export type CycleTree = Cycle & { groups: GroupWithGoals[] };
+export type LogEntry = {
+  id: string;
+  goalId: string;
+  date: string;
+  kind: "progress" | "bonus";
+  amount: number;
+  position: number | null;
+  points: number;
+  note: string | null;
+  createdAt: number;
+};
+export type LogCreated = { log: LogEntry; bonus: LogEntry | null; progress: number; completed: boolean };
+export type LogUndone = { revokedBonus: boolean; progress: number };
+export type Points = { earned: number; spent: number; balance: number };
 export type Reward = { id: string; name: string; cost: number; icon: string | null; active: boolean };
 
 export type ApiErrorBody = {
