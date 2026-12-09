@@ -67,3 +67,233 @@ button:disabled {
   font-weight: 600;
   padding: 0.75rem 1.5rem;
 }
+
+/* ---------- Fase 2: navegação, cartões e formulários ---------- */
+
+:root {
+  --accent: #4f46e5;
+  --danger: #dc2626;
+  --ok: #16a34a;
+  --border: color-mix(in srgb, currentColor 15%, transparent);
+  --muted: color-mix(in srgb, currentColor 60%, transparent);
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-right: auto;
+  margin-left: 1.5rem;
+}
+
+.tabs a {
+  padding: 0.4rem 0.75rem;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tabs a.active {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+a {
+  color: var(--accent);
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 1rem 0;
+}
+
+.page-head h1,
+.page-head h2 {
+  margin: 0;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+
+.cycle-item,
+.reward-row,
+.goal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.goal-row {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.cycle-item .title {
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+.reward-row {
+  justify-content: flex-start;
+}
+
+.reward-row .actions {
+  margin-left: auto;
+}
+
+.reward-row.inactive {
+  opacity: 0.6;
+}
+
+.reward-icon {
+  font-size: 1.75rem;
+}
+
+.group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.group-head h3 {
+  margin: 0;
+}
+
+.group-head .actions {
+  margin-left: auto;
+}
+
+.badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  vertical-align: middle;
+}
+
+.badge.active {
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
+  color: var(--ok);
+}
+
+.badge.closed {
+  background: var(--border);
+}
+
+.form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.row {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.row > .field {
+  flex: 1 1 140px;
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.field label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+input,
+select {
+  font: inherit;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+}
+
+input[aria-invalid="true"],
+select[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.icon-input {
+  width: 4rem;
+}
+
+.row > .field:has(.icon-input) {
+  flex: 0 0 auto;
+}
+
+.field-error,
+.form-error {
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+
+button.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: white;
+}
+
+.confirm {
+  position: relative;
+}
+
+.confirm summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  color: var(--danger);
+}
+
+.confirm summary::-webkit-details-marker {
+  display: none;
+}
+
+.confirm[open] > button {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.25rem);
+  z-index: 1;
+  white-space: nowrap;
+}

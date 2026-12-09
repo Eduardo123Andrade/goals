@@ -6,5 +6,5 @@
     "lib": ["ES2023"],
     "types": ["@cloudflare/vitest-plugin/types"]
   },
-  "include": ["worker", "test/apply-migrations.ts", "test/env.d.ts", "test/worker-helpers.ts"]
+  "include": ["worker", "shared", "test/apply-migrations.ts", "test/env.d.ts", "test/worker-helpers.ts"]
 }
