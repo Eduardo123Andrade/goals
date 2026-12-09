@@ -23,6 +23,11 @@ npm run dev          # http://localhost:5173 (front + API em /api, D1 local em .
 2. `cp .dev.vars.example .dev.vars` e preencha `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `BETTER_AUTH_SECRET` (`openssl rand -hex 32`).
 3. `npm run db:migrate:local` para criar as tabelas no D1 local.
 
+## Backup
+
+- **Pelo app** (por usuário): tela **Dados** → "Baixar backup" gera um JSON; "Importar" restaura um JSON exportado, substituindo os dados atuais do usuário.
+- **Banco local inteiro**: `npm run db:backup` grava um dump SQL em `backups/` (fora do git). Os dados ficam em `.wrangler/` e sobrevivem a reinícios; apagar essa pasta apaga o banco local.
+
 ## Scripts
 
 | Comando | O que faz |
@@ -34,4 +39,5 @@ npm run dev          # http://localhost:5173 (front + API em /api, D1 local em .
 | `npm run build` | build de produção |
 | `npm run db:generate` | gera migration a partir de `worker/db/schema.ts` |
 | `npm run db:migrate:local` | aplica migrations no D1 local |
+| `npm run db:backup` | dump SQL do D1 local em `backups/` |
 | `npm run cf-typegen` | regenera os tipos dos bindings após mudar o `wrangler.jsonc` |

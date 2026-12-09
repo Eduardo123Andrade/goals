@@ -1,0 +1,158 @@
+import { asc, eq } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
+import { Hono } from "hono";
+import { type Backup, backupSchema, type ImportSummary } from "../../shared/backup";
+import type { AppEnv } from "../app";
+import { getDb } from "../db/client";
+import { cycles, goals, groups, logs, redemptions, rewards } from "../db/schema";
+import { HttpError, parseBody } from "../lib/http";
+import { requireAuth } from "../middleware/auth";
+
+/** O D1 aceita no máximo 100 parâmetros por comando: divide inserts em lotes. */
+const MAX_PARAMS = 100;
+function chunk<T extends object>(rows: T[]): T[][] {
+  if (rows.length === 0) return [];
+  const perRow = Object.keys(rows[0] as object).length;
+  const size = Math.max(1, Math.floor(MAX_PARAMS / perRow));
+  const out: T[][] = [];
+  for (let i = 0; i < rows.length; i += size) out.push(rows.slice(i, i + size));
+  return out;
+}
+
+export const backupRoute = new Hono<AppEnv>()
+  .use(requireAuth)
+  .get("/export", async (c) => {
+    const db = getDb(c.env.DB);
+    const userId = c.var.user.id;
+    const [cycleRows, groupRows, goalRows, logRows, rewardRows, redemptionRows] = await Promise.all([
+      db.query.cycles.findMany({ where: eq(cycles.userId, userId), orderBy: [asc(cycles.startDate)] }),
+      db.query.groups.findMany({ where: eq(groups.userId, userId), orderBy: [asc(groups.sort)] }),
+      db.query.goals.findMany({ where: eq(goals.userId, userId), orderBy: [asc(goals.sort)] }),
+      db.query.logs.findMany({ where: eq(logs.userId, userId), orderBy: [asc(logs.createdAt)] }),
+      db.query.rewards.findMany({ where: eq(rewards.userId, userId), orderBy: [asc(rewards.cost)] }),
+      db.query.redemptions.findMany({ where: eq(redemptions.userId, userId), orderBy: [asc(redemptions.createdAt)] }),
+    ]);
+
+    const backup: Backup = {
+      format: "metas-backup",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      cycles: cycleRows.map((cy) => ({
+        name: cy.name,
+        startDate: cy.startDate,
+        endDate: cy.endDate,
+        status: cy.status,
+        groups: groupRows
+          .filter((g) => g.cycleId === cy.id)
+          .map((g) => ({
+            name: g.name,
+            weight: g.weight,
+            icon: g.icon,
+            sort: g.sort,
+            goals: goalRows
+              .filter((goal) => goal.groupId === g.id)
+              .map((goal) => ({
+                name: goal.name,
+                target: goal.target,
+                unit: goal.unit,
+                mode: goal.mode,
+                pointsPerUnit: goal.pointsPerUnit,
+                completionBonus: goal.completionBonus,
+                sort: goal.sort,
+                logs: logRows
+                  .filter((l) => l.goalId === goal.id)
+                  .map((l) => ({
+                    date: l.date,
+                    kind: l.kind,
+                    amount: l.amount,
+                    position: l.position,
+                    points: l.points,
+                    note: l.note,
+                    createdAt: l.createdAt.getTime(),
+                  })),
+              })),
+          })),
+      })),
+      rewards: rewardRows.map((r) => ({ key: r.id, name: r.name, cost: r.cost, icon: r.icon, active: r.active })),
+      redemptions: redemptionRows.map((r) => ({
+        rewardKey: r.rewardId,
+        name: r.name,
+        icon: r.icon,
+        cost: r.cost,
+        createdAt: r.createdAt.getTime(),
+      })),
+    };
+
+    const day = backup.exportedAt.slice(0, 10);
+    c.header("Content-Disposition", `attachment; filename="metas-${day}.json"`);
+    return c.json(backup);
+  })
+  .post("/import", async (c) => {
+    // Substitui TODOS os dados do usuário pelos do arquivo, numa única transação (db.batch).
+    const data = await parseBody(c, backupSchema);
+    const db = getDb(c.env.DB);
+    const userId = c.var.user.id;
+
+    const cycleRows: (typeof cycles.$inferInsert)[] = [];
+    const groupRows: (typeof groups.$inferInsert)[] = [];
+    const goalRows: (typeof goals.$inferInsert)[] = [];
+    const logRows: (typeof logs.$inferInsert)[] = [];
+    for (const cy of data.cycles) {
+      const cycleId = crypto.randomUUID();
+      cycleRows.push({
+        id: cycleId,
+        userId,
+        name: cy.name,
+        startDate: cy.startDate,
+        endDate: cy.endDate,
+        status: cy.status,
+      });
+      for (const g of cy.groups) {
+        const groupId = crypto.randomUUID();
+        groupRows.push({ id: groupId, userId, cycleId, name: g.name, weight: g.weight, icon: g.icon, sort: g.sort });
+        for (const goal of g.goals) {
+          const goalId = crypto.randomUUID();
+          const { logs: goalLogs, ...fields } = goal;
+          if (goalLogs.filter((l) => l.kind === "bonus").length > 1) {
+            throw new HttpError(400, "validation", `A meta "${goal.name}" tem mais de um bônus`);
+          }
+          goalRows.push({ id: goalId, userId, groupId, ...fields });
+          for (const l of goalLogs) {
+            logRows.push({ id: crypto.randomUUID(), userId, goalId, ...l, createdAt: new Date(l.createdAt) });
+          }
+        }
+      }
+    }
+    const rewardIds = new Map(data.rewards.map((r) => [r.key, crypto.randomUUID()]));
+    const rewardRows = data.rewards.map(({ key, ...r }) => ({ id: rewardIds.get(key) as string, userId, ...r }));
+    const redemptionRows = data.redemptions.map(({ rewardKey, createdAt, ...r }) => ({
+      id: crypto.randomUUID(),
+      userId,
+      rewardId: rewardKey ? (rewardIds.get(rewardKey) ?? null) : null,
+      createdAt: new Date(createdAt),
+      ...r,
+    }));
+
+    const statements: BatchItem<"sqlite">[] = [
+      // Apagar ciclos remove grupos, metas e registros em cascata.
+      db.delete(redemptions).where(eq(redemptions.userId, userId)),
+      db.delete(cycles).where(eq(cycles.userId, userId)),
+      db.delete(rewards).where(eq(rewards.userId, userId)),
+      ...chunk(cycleRows).map((rows) => db.insert(cycles).values(rows)),
+      ...chunk(groupRows).map((rows) => db.insert(groups).values(rows)),
+      ...chunk(goalRows).map((rows) => db.insert(goals).values(rows)),
+      ...chunk(logRows).map((rows) => db.insert(logs).values(rows)),
+      ...chunk(rewardRows).map((rows) => db.insert(rewards).values(rows)),
+      ...chunk(redemptionRows).map((rows) => db.insert(redemptions).values(rows)),
+    ];
+    await db.batch(statements as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+
+    const summary: ImportSummary = {
+      cycles: cycleRows.length,
+      goals: goalRows.length,
+      logs: logRows.length,
+      rewards: rewardRows.length,
+      redemptions: redemptionRows.length,
+    };
+    return c.json(summary);
+  });
