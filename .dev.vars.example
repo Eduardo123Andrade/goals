@@ -1,0 +1,5 @@
+# Copie para .dev.vars (não vai para o git). Necessário a partir da fase 1.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+BETTER_AUTH_SECRET=
+BETTER_AUTH_URL=http://localhost:5173

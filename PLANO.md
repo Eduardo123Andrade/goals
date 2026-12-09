@@ -7,7 +7,7 @@ App web para acompanhar metas pessoais com dashboards de progresso e um sistema 
 | Tema | Decisão |
 |---|---|
 | Plataforma | Web app; **primeiro roda local**, publicação fica para depois |
-| Execução local | `npm run dev` → `wrangler dev` com D1 local (SQLite em `.wrangler/`), sem conta Cloudflare (o login com Google precisa de internet). Local é só ambiente de dev. |
+| Execução local | `npm run dev` → Vite + plugin do Cloudflare (workerd) com D1 local (SQLite em `.wrangler/`), sem conta Cloudflare (o login com Google precisa de internet). Local é só ambiente de dev. |
 | Produção (talvez, futuro) | Cloudflare: mesmo código, `wrangler deploy` com D1 remoto |
 | Arquitetura | Serverless (Cloudflare Workers); sem estado em memória entre requisições |
 | Usuários | Várias pessoas com login desde a v1, cada uma com metas e pontos próprios |
@@ -22,6 +22,8 @@ App web para acompanhar metas pessoais com dashboards de progresso e um sistema 
 - **Banco:** Cloudflare D1 + Drizzle ORM (schema e migrations)
 - **Login:** Better Auth só com **Google** (OAuth), sessões no D1. Sem senha própria → sem hash pesado (cabe no limite de CPU do plano gratuito) e sem recuperação de senha por e-mail
 - **Deploy:** `wrangler deploy`; PWA instalável no celular
+- **Lint/format:** Biome
+- **Config:** `wrangler.jsonc`. `@cloudflare/vite-plugin` fixado em 1.72.x: a 2.0 (dez/2026) exige o novo `cloudflare.config.ts`, ainda não suportado pelo wrangler/plugin de testes — migrar quando o ecossistema acompanhar.
 
 ## Modelo de dados
 
@@ -46,7 +48,7 @@ Regras:
 
 ## Backend
 
-Um único Worker (`wrangler dev` local) atende tudo: `/api/*` vai para o Hono, o resto são os arquivos estáticos do React. Front e API na mesma origem → sem CORS, cookie de sessão simples.
+Um único Worker (local via `npm run dev`) atende tudo: `/api/*` vai para o Hono, o resto são os arquivos estáticos do React. Front e API na mesma origem → sem CORS, cookie de sessão simples.
 
 ### Estrutura
 
@@ -104,7 +106,7 @@ Ver seção **Testes** abaixo.
 
 | # | Entrega | Pronto quando |
 |---|---|---|
-| 0 | Esqueleto: Vite + React + Hono no Worker, D1 e Drizzle configurados, `wrangler dev` rodando | página "olá" servida pelo Worker local consultando o D1 |
+| 0 | Esqueleto: Vite + React + Hono no Worker, D1 e Drizzle configurados, `npm run dev` rodando | página "olá" servida pelo Worker local consultando o D1 |
 | 1 | Autenticação (Better Auth) + rotas protegidas | duas contas diferentes não veem os dados uma da outra |
 | 2 | CRUD de ciclos, grupos, metas e recompensas | dá para montar um ciclo igual ao da planilha pela interface |
 | 3 | Registro diário + cálculo de pontos e bônus | registrar e desfazer atualiza pontos corretamente |
@@ -122,9 +124,9 @@ Tudo com **Vitest** (mesma ferramenta no back e no front) + **Playwright** para 
 | Camada | Ferramenta | O que cobre | Onde |
 |---|---|---|---|
 | Regras de negócio | Vitest puro | pontos, bônus de conclusão (uma vez só, estorno ao desfazer), modo `position`, progresso ponderado, ritmo necessário, saldo | `worker/services/*.test.ts` |
-| API | Vitest + `@cloudflare/vitest-pool-workers` | rotas reais rodando no workerd com D1 isolado por teste e migrations aplicadas: validação, 401/404/409, transações, **isolamento entre usuários** | `worker/routes/*.test.ts` |
+| API | Vitest + `@cloudflare/vitest-plugin` | rotas reais rodando no workerd com D1 isolado por teste e migrations aplicadas: validação, 401/404/409, transações, **isolamento entre usuários** | `worker/routes/*.test.ts` |
 | Front (componentes) | Vitest + Testing Library + MSW | formulários, botões de registro rápido, estados de carregando/erro, loja bloqueando resgate sem saldo | `src/**/*.test.tsx` |
-| Ponta a ponta | Playwright | fluxos completos no navegador contra `wrangler dev`: criar ciclo → registrar → ver painel → resgatar | `e2e/` |
+| Ponta a ponta | Playwright | fluxos completos no navegador contra `npm run dev`: criar ciclo → registrar → ver painel → resgatar | `e2e/` |
 
 ### Login nos testes
 
@@ -148,10 +150,10 @@ O Google não entra em nenhum teste automatizado.
 
 1. Google Cloud Console → criar projeto → *Google Auth Platform* → tela de consentimento (tipo Externo; em modo Teste, adicionar os e-mails das pessoas como usuários de teste).
 2. Criar credencial **OAuth Client ID** (aplicação Web):
-   - Origem autorizada: `http://localhost:8787`
-   - URI de redirecionamento: `http://localhost:8787/api/auth/callback/google`
+   - Origem autorizada: `http://localhost:5173`
+   - URI de redirecionamento: `http://localhost:5173/api/auth/callback/google`
    - (prod, no futuro: adicionar o domínio real)
-3. Colocar em `.dev.vars` (fora do git): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=http://localhost:8787`.
+3. Colocar em `.dev.vars` (fora do git): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=http://localhost:5173`.
 4. Testes automatizados não usam o Google: criam usuário e sessão direto no D1 de teste.
 
 ## Referência
