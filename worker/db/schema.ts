@@ -128,6 +128,9 @@ export const goals = sqliteTable(
     mode: text("mode", { enum: ["count", "position"] }).notNull(),
     pointsPerUnit: integer("points_per_unit").notNull(),
     completionBonus: integer("completion_bonus").notNull().default(0),
+    /** Prazo opcional (YYYY-MM-DD). Concluir antes dele credita `earlyBonus`. */
+    dueDate: text("due_date"),
+    earlyBonus: integer("early_bonus").notNull().default(0),
     sort: integer("sort").notNull().default(0),
     ...timestamps,
   },
@@ -149,8 +152,8 @@ export const rewards = sqliteTable(
 );
 
 /**
- * Registros de progresso. `kind = "bonus"` é o crédito do bônus de conclusão
- * (amount 0). `points` é gravado no momento do registro.
+ * Registros de progresso. `kind = "bonus"` é o crédito do bônus de conclusão e
+ * `kind = "early_bonus"` o do bônus por concluir antes do prazo (ambos com amount 0). `points` é gravado no momento do registro.
  */
 export const logs = sqliteTable(
   "logs",
@@ -161,7 +164,7 @@ export const logs = sqliteTable(
       .notNull()
       .references(() => goals.id, { onDelete: "cascade" }),
     date: text("date").notNull(), // YYYY-MM-DD (data local do usuário)
-    kind: text("kind", { enum: ["progress", "bonus"] }).notNull(),
+    kind: text("kind", { enum: ["progress", "bonus", "early_bonus"] }).notNull(),
     amount: integer("amount").notNull(),
     position: integer("position"),
     points: integer("points").notNull(),
@@ -173,6 +176,7 @@ export const logs = sqliteTable(
     index("logs_user_date_idx").on(t.userId, t.date),
     // Garante no banco que o bônus de uma meta existe no máximo uma vez.
     uniqueIndex("logs_one_bonus_per_goal").on(t.goalId).where(sql`kind = 'bonus'`),
+    uniqueIndex("logs_one_early_bonus_per_goal").on(t.goalId).where(sql`kind = 'early_bonus'`),
   ],
 );
 

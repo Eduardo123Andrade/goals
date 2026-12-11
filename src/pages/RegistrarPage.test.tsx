@@ -18,6 +18,8 @@ function seed() {
       mode: "count",
       pointsPerUnit: 15,
       completionBonus: 250,
+      dueDate: null,
+      earlyBonus: 0,
       sort: 0,
     },
     {
@@ -29,6 +31,8 @@ function seed() {
       mode: "position",
       pointsPerUnit: 2,
       completionBonus: 0,
+      dueDate: null,
+      earlyBonus: 0,
       sort: 1,
     },
   );
@@ -76,6 +80,43 @@ describe("RegistrarPage", () => {
     await user.click(within(row).getByRole("button", { name: "Desfazer" }));
     expect(await screen.findByText("Registro desfeito (bônus estornado).")).toBeInTheDocument();
     expect(db.logs).toHaveLength(0);
+  });
+
+  it("concluir antes do prazo mostra o bônus antecipado", async () => {
+    seed();
+    Object.assign(db.goals[0] ?? {}, { dueDate: "2027-01-20", earlyBonus: 40 });
+    const user = userEvent.setup();
+    renderPage(<RegistrarPage />);
+    const aulas = await screen.findByRole("article", { name: "Aulas" });
+
+    await user.type(within(aulas).getByLabelText("Aulas: quantidade"), "3");
+    await user.click(within(aulas).getByRole("button", { name: "Registrar" }));
+    expect(await screen.findByText(/Antes do prazo: \+40/)).toBeInTheDocument();
+    expect(await screen.findByText("Aulas: bônus antes do prazo")).toBeInTheDocument();
+  });
+
+  it("mostra o prazo em relação à data escolhida e some após concluir ou vencer", async () => {
+    seed();
+    // Hoje (fake timers) é 15/01/2027.
+    Object.assign(db.goals[0] ?? {}, { dueDate: "2027-01-20", earlyBonus: 40 });
+    Object.assign(db.goals[1] ?? {}, { dueDate: "2027-01-16", earlyBonus: 10 });
+    const user = userEvent.setup();
+    renderPage(<RegistrarPage />);
+    const aulas = await screen.findByRole("article", { name: "Aulas" });
+    const livro = screen.getByRole("article", { name: "Livro" });
+    expect(within(aulas).getByText("Prazo 20 de jan. · faltam 5 dias · +40 se concluir antes")).toBeInTheDocument();
+    expect(within(livro).getByText("Prazo amanhã · último dia para o bônus antecipado (+10)")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2027-01-16" } });
+    expect(await within(livro).findByText("Prazo hoje")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2027-01-17" } });
+    await within(aulas).findByText(/faltam 3 dias/);
+    expect(within(livro).queryByText(/Prazo/)).not.toBeInTheDocument();
+
+    await user.type(within(aulas).getByLabelText("Aulas: quantidade"), "3");
+    await user.click(within(aulas).getByRole("button", { name: "Registrar" }));
+    await within(aulas).findByText("Concluída");
+    expect(within(aulas).queryByText(/Prazo/)).not.toBeInTheDocument();
   });
 
   it("meta de posição envia a página atual e mostra erro da API", async () => {

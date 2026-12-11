@@ -6,6 +6,8 @@
  * - Pontos = quantidade × pontos por unidade, gravados no momento do registro.
  * - Bônus de conclusão: creditado uma única vez, quando o progresso atinge o alvo;
  *   estornado se um "desfazer" deixar a meta abaixo do alvo.
+ * - Bônus antecipado: como o de conclusão, mas só quando a meta tem prazo e o registro que
+ *   a conclui tem data anterior ao prazo. Estornado junto com o de conclusão.
  */
 
 export type ScoringGoal = {
@@ -13,17 +15,21 @@ export type ScoringGoal = {
   target: number;
   pointsPerUnit: number;
   completionBonus: number;
+  dueDate: string | null;
+  earlyBonus: number;
 };
 
-export type GoalState = { progress: number; hasBonus: boolean };
+export type GoalState = { progress: number; hasBonus: boolean; hasEarlyBonus: boolean };
 
-export type EntryInput = { amount?: number; position?: number };
+/** `date` é a data do registro (YYYY-MM-DD), usada para o bônus antecipado. */
+export type EntryInput = { amount?: number; position?: number; date: string };
 
 export type EntryPlan = {
   amount: number;
   position: number | null;
   points: number;
   bonus: number | null;
+  earlyBonus: number | null;
   progressAfter: number;
 };
 
@@ -57,18 +63,21 @@ export function planEntry(goal: ScoringGoal, state: GoalState, input: EntryInput
   const progressAfter = state.progress + amount;
   const reachedTarget = state.progress < goal.target && progressAfter >= goal.target;
   const bonus = reachedTarget && !state.hasBonus && goal.completionBonus > 0 ? goal.completionBonus : null;
+  const early = reachedTarget && goal.dueDate !== null && input.date < goal.dueDate;
+  const earlyBonus = early && !state.hasEarlyBonus && goal.earlyBonus > 0 ? goal.earlyBonus : null;
 
-  return { amount, position, points: amount * goal.pointsPerUnit, bonus, progressAfter };
+  return { amount, position, points: amount * goal.pointsPerUnit, bonus, earlyBonus, progressAfter };
 }
 
 export function planUndo(
   goal: ScoringGoal,
   state: GoalState,
   entry: { amount: number; isLatest: boolean },
-): { revokeBonus: boolean; progressAfter: number } {
+): { revokeBonus: boolean; revokeEarlyBonus: boolean; progressAfter: number } {
   if (goal.mode === "position" && !entry.isLatest) {
     throw new ScoringError("Em metas de posição, só o registro mais recente pode ser desfeito");
   }
   const progressAfter = state.progress - entry.amount;
-  return { revokeBonus: state.hasBonus && progressAfter < goal.target, progressAfter };
+  const below = progressAfter < goal.target;
+  return { revokeBonus: state.hasBonus && below, revokeEarlyBonus: state.hasEarlyBonus && below, progressAfter };
 }

@@ -132,7 +132,22 @@ export const handlers = [
       bonus = { ...base, id: nextId("l"), kind: "bonus", amount: 0, position: null, points: goal.completionBonus };
       db.logs.push(bonus);
     }
-    return HttpResponse.json({ log, bonus, progress: after, completed: after >= goal.target }, { status: 201 });
+    const hasEarly = db.logs.some((l) => l.goalId === goal.id && l.kind === "early_bonus");
+    let earlyBonus: LogEntry | null = null;
+    const early = goal.dueDate !== null && body.date < goal.dueDate;
+    if (before < goal.target && after >= goal.target && early && !hasEarly && goal.earlyBonus > 0) {
+      earlyBonus = {
+        ...base,
+        id: nextId("l"),
+        kind: "early_bonus",
+        amount: 0,
+        position: null,
+        points: goal.earlyBonus,
+      };
+      db.logs.push(earlyBonus);
+    }
+    const completed = after >= goal.target;
+    return HttpResponse.json({ log, bonus, earlyBonus, progress: after, completed }, { status: 201 });
   }),
   http.delete("/api/logs/:id", ({ params }) => {
     const log = db.logs.find((l) => l.id === params.id);
@@ -140,7 +155,7 @@ export const handlers = [
     db.logs = db.logs.filter((l) => l.id !== log.id);
     const goal = db.goals.find((g) => g.id === log.goalId);
     const revokedBonus = Boolean(goal && progressOf(log.goalId) < goal.target);
-    if (revokedBonus) db.logs = db.logs.filter((l) => !(l.goalId === log.goalId && l.kind === "bonus"));
+    if (revokedBonus) db.logs = db.logs.filter((l) => !(l.goalId === log.goalId && l.kind !== "progress"));
     return HttpResponse.json({ revokedBonus, progress: progressOf(log.goalId) });
   }),
   http.get("/api/rewards", () => HttpResponse.json([...db.rewards].sort((a, b) => a.cost - b.cost))),

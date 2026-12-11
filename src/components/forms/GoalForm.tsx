@@ -27,6 +27,8 @@ export function GoalForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
       mode: initial?.mode ?? "count",
       pointsPerUnit: initial?.pointsPerUnit?.toString() ?? "10",
       completionBonus: initial?.completionBonus?.toString() ?? "0",
+      dueDate: initial?.dueDate ?? "",
+      earlyBonus: initial?.earlyBonus?.toString() ?? "0",
     },
     schema,
     toPayload: (v) => ({
@@ -36,6 +38,8 @@ export function GoalForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
       mode: v.mode,
       pointsPerUnit: num(v.pointsPerUnit),
       completionBonus: num(v.completionBonus),
+      dueDate: v.dueDate || null,
+      earlyBonus: num(v.earlyBonus),
     }),
     onSubmit,
   });
@@ -73,6 +77,14 @@ export function GoalForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
           {(p) => (
             <input {...p} type="number" min={0} value={f.values.completionBonus} onChange={f.set("completionBonus")} />
           )}
+        </Field>
+      </div>
+      <div className="row">
+        <Field label="Prazo (opcional)" error={f.errors.dueDate}>
+          {(p) => <input {...p} type="date" value={f.values.dueDate} onChange={f.set("dueDate")} />}
+        </Field>
+        <Field label="Bônus se concluir antes do prazo" error={f.errors.earlyBonus}>
+          {(p) => <input {...p} type="number" min={0} value={f.values.earlyBonus} onChange={f.set("earlyBonus")} />}
         </Field>
       </div>
       <FormActions submitting={f.submitting} submitLabel={submitLabel} onCancel={onCancel} formError={f.formError} />

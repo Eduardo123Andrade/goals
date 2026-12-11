@@ -69,6 +69,34 @@ describe("exportar e importar", () => {
     expect(red?.rewardId).toBeTruthy();
   });
 
+  it("preserva prazo e bônus antecipado; arquivos antigos sem esses campos continuam válidos", async () => {
+    const ana = await loginClient("ana@example.com");
+    const cycle = await ana.makeCycle({ startDate: "2027-01-01", endDate: "2027-03-31" });
+    const group = await ana.makeGroup(cycle.id);
+    const goal = await ana.makeGoal(group.id, { target: 1, dueDate: "2027-01-10", earlyBonus: 4 });
+    await ana.post("/api/logs", { goalId: goal.id, date: "2027-01-02", amount: 1 });
+    const backup = (await ana.get<Backup>("/api/data/export")).body;
+    const exported = backup.cycles[0]?.groups[0]?.goals[0];
+    expect(exported).toMatchObject({ dueDate: "2027-01-10", earlyBonus: 4 });
+    expect(exported?.logs.map((l) => l.kind)).toEqual(["progress", "early_bonus"]);
+
+    const bruno = await loginClient("bruno@example.com");
+    expect((await bruno.post("/api/data/import", backup)).status).toBe(200);
+    expect((await bruno.get<Points>("/api/points")).body).toEqual((await ana.get<Points>("/api/points")).body);
+
+    const antigo = structuredClone(backup) as unknown as {
+      cycles: { groups: { goals: Record<string, unknown>[] }[] }[];
+    };
+    for (const g of antigo.cycles[0]?.groups[0]?.goals ?? []) {
+      delete g.dueDate;
+      delete g.earlyBonus;
+      g.logs = [];
+    }
+    expect((await bruno.post("/api/data/import", antigo)).status).toBe(200);
+    const reexport = (await bruno.get<Backup>("/api/data/export")).body;
+    expect(reexport.cycles[0]?.groups[0]?.goals[0]).toMatchObject({ dueDate: null, earlyBonus: 0 });
+  });
+
   it("importar substitui os dados atuais do usuário", async () => {
     const { ana, atual } = await cenario();
     const vazio: Backup = {

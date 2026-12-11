@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
-import type { Backup } from "../../shared/backup";
+import { type Backup, backupSchema } from "../../shared/backup";
 import { server } from "../../test/fake-api";
 import { renderPage } from "../../test/render";
 import { DadosPage } from "./DadosPage";
@@ -74,7 +74,8 @@ describe("DadosPage", () => {
     await user.click(screen.getByText("Importar e substituir"));
     await user.click(screen.getByRole("button", { name: "Sim, substituir meus dados" }));
     expect(await screen.findByText(/^Importado: 1 ciclo/)).toBeInTheDocument();
-    expect(recebido).toEqual(backup);
+    // Envia o arquivo já normalizado: campos novos (prazo, bônus antecipado) recebem o padrão.
+    expect(recebido).toEqual(backupSchema.parse(backup));
   });
 
   it("recusa arquivo que não é backup do app", async () => {

@@ -29,6 +29,8 @@ export const toGoal = (r: Row<typeof goals>): Goal => ({
   mode: r.mode,
   pointsPerUnit: r.pointsPerUnit,
   completionBonus: r.completionBonus,
+  dueDate: r.dueDate,
+  earlyBonus: r.earlyBonus,
   sort: r.sort,
 });
 

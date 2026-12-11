@@ -58,6 +58,8 @@ export const backupRoute = new Hono<AppEnv>()
                 mode: goal.mode,
                 pointsPerUnit: goal.pointsPerUnit,
                 completionBonus: goal.completionBonus,
+                dueDate: goal.dueDate,
+                earlyBonus: goal.earlyBonus,
                 sort: goal.sort,
                 logs: logRows
                   .filter((l) => l.goalId === goal.id)
@@ -113,8 +115,10 @@ export const backupRoute = new Hono<AppEnv>()
         for (const goal of g.goals) {
           const goalId = crypto.randomUUID();
           const { logs: goalLogs, ...fields } = goal;
-          if (goalLogs.filter((l) => l.kind === "bonus").length > 1) {
-            throw new HttpError(400, "validation", `A meta "${goal.name}" tem mais de um bônus`);
+          for (const kind of ["bonus", "early_bonus"] as const) {
+            if (goalLogs.filter((l) => l.kind === kind).length > 1) {
+              throw new HttpError(400, "validation", `A meta "${goal.name}" tem mais de um bônus`);
+            }
           }
           goalRows.push({ id: goalId, userId, groupId, ...fields });
           for (const l of goalLogs) {

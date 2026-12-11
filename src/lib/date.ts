@@ -12,3 +12,9 @@ export function clampDate(date: string, min: string, max: string) {
   if (date > max) return max;
   return date;
 }
+
+/** Dias de `from` até `to` (datas YYYY-MM-DD); negativo se `to` já passou. */
+export function daysBetween(from: string, to: string) {
+  const ms = Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`);
+  return Math.round(ms / 86_400_000);
+}

@@ -9,7 +9,7 @@ const nonNeg = int.min(0);
 
 const logSchema = z.object({
   date: isoDate,
-  kind: z.enum(["progress", "bonus"]),
+  kind: z.enum(["progress", "bonus", "early_bonus"]),
   amount: int,
   position: nonNeg.nullable(),
   points: int,
@@ -24,6 +24,9 @@ const goalSchema = z.object({
   mode: z.enum(goalModes),
   pointsPerUnit: nonNeg,
   completionBonus: nonNeg,
+  // Opcionais: arquivos exportados antes do prazo existir continuam válidos.
+  dueDate: isoDate.nullable().default(null),
+  earlyBonus: nonNeg.default(0),
   sort: int,
   logs: z.array(logSchema),
 });
@@ -84,5 +87,6 @@ export const backupSchema = z
     { message: "O arquivo gastaria mais pontos do que ganhou", path: ["redemptions"] },
   );
 
-export type Backup = z.infer<typeof backupSchema>;
+// Tipo de entrada: prazo e bônus antecipado são opcionais (arquivos antigos).
+export type Backup = z.input<typeof backupSchema>;
 export type ImportSummary = { cycles: number; goals: number; logs: number; rewards: number; redemptions: number };

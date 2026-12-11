@@ -149,6 +149,52 @@ describe("desfazer registro", () => {
   });
 });
 
+describe("bônus antes do prazo", () => {
+  async function semana() {
+    const ana = await loginClient("ana@example.com");
+    const cycle = await ana.makeCycle({ startDate: "2027-01-01", endDate: "2027-03-31" });
+    const group = await ana.makeGroup(cycle.id);
+    const goal = await ana.makeGoal(group.id, {
+      name: "Semana 1",
+      target: 7,
+      unit: "dias",
+      pointsPerUnit: 3,
+      completionBonus: 3,
+      dueDate: "2027-01-07",
+      earlyBonus: 2,
+    });
+    return { ana, goal };
+  }
+
+  it("concluir antes do prazo credita os dois bônus", async () => {
+    const { ana, goal } = await semana();
+    await ana.post("/api/logs", { goalId: goal.id, date: "2027-01-01", amount: 6 });
+    const done = await ana.post<LogCreated>("/api/logs", { goalId: goal.id, date: "2027-01-06", amount: 1 });
+    expect(done.body).toMatchObject({
+      bonus: { kind: "bonus", points: 3 },
+      earlyBonus: { kind: "early_bonus", points: 2, amount: 0 },
+      completed: true,
+    });
+    expect(await points(ana)).toMatchObject({ earned: 21 + 3 + 2 });
+    expect((await ana.del(`/api/logs/${done.body.earlyBonus?.id}`)).status).toBe(400);
+  });
+
+  it("concluir no dia do prazo não credita o bônus antecipado", async () => {
+    const { ana, goal } = await semana();
+    const done = await ana.post<LogCreated>("/api/logs", { goalId: goal.id, date: "2027-01-07", amount: 7 });
+    expect(done.body).toMatchObject({ bonus: { points: 3 }, earlyBonus: null });
+  });
+
+  it("desfazer estorna os dois bônus e concluir de novo credita outra vez", async () => {
+    const { ana, goal } = await semana();
+    const done = await ana.post<LogCreated>("/api/logs", { goalId: goal.id, date: "2027-01-03", amount: 7 });
+    expect((await ana.del(`/api/logs/${done.body.log.id}`)).body).toEqual({ revokedBonus: true, progress: 0 });
+    expect(await points(ana)).toMatchObject({ earned: 0 });
+    const again = await ana.post<LogCreated>("/api/logs", { goalId: goal.id, date: "2027-01-04", amount: 7 });
+    expect(again.body.earlyBonus?.points).toBe(2);
+  });
+});
+
 describe("isolamento", () => {
   it("um usuário não registra, lista nem desfaz nas metas de outro", async () => {
     const { ana, cycle, aulas } = await setup();
