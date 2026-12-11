@@ -101,7 +101,7 @@ Ver seção **Testes** abaixo.
 ## Telas (v1)
 
 1. **Painel**: progresso geral do ciclo, barras por grupo e por meta, gráfico de evolução diária, ritmo necessário ("faltam X/dia até a data final"), saldo de pontos.
-2. **Registrar**: lista das metas de todos os ciclos ativos (uma seção por ciclo) com botões rápidos (+1, +5, valor livre / página atual), data editável (padrão: hoje), histórico do dia com desfazer.
+2. **Registrar**: cards dos grupos de todos os ciclos ativos (uma seção por ciclo; grupo 100% fechado no fim); clicar no grupo abre as metas dele com botões rápidos (+1, +5, valor livre / página atual), metas concluídas recolhidas no fim, data editável (padrão: hoje, guardada na URL) e histórico do dia do grupo com desfazer.
 3. **Loja**: recompensas com custo, botão de resgatar, histórico de resgates.
 4. **Metas e ciclos**: criar/editar ciclo (nome, datas), grupos (peso, ícone), metas (alvo, unidade, modo, pontos); encerrar ciclo e iniciar outro.
 5. **Conta**: entrar com Google, sair.

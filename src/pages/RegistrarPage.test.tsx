@@ -1,9 +1,9 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../../test/fake-api";
 import { renderPage } from "../../test/render";
-import { RegistrarPage } from "./RegistrarPage";
+import { RegistrarRoutes } from "./RegistrarPage";
 
 function seed() {
   db.cycles.push({ id: "c-1", name: "Q1", startDate: "2027-01-01", endDate: "2027-03-31", status: "active" });
@@ -38,24 +38,128 @@ function seed() {
   );
 }
 
+const corda = {
+  id: "corda",
+  groupId: "g-2",
+  name: "Pular corda",
+  target: 12,
+  unit: "treinos",
+  mode: "count" as const,
+  pointsPerUnit: 20,
+  completionBonus: 0,
+  dueDate: null,
+  earlyBonus: 0,
+  sort: 0,
+};
+
+const renderAt = (route: string) => renderPage(<RegistrarRoutes />, { path: "/registrar/*", route });
+const openGroup = (date?: string) => renderAt(`/registrar/c-1/g-1${date ? `?data=${date}` : ""}`);
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2027, 0, 15, 10, 0));
 });
 afterEach(() => vi.useRealTimers());
 
-describe("RegistrarPage", () => {
+describe("Registrar — visão geral", () => {
   it("sem ciclo ativo, orienta a criar um", async () => {
-    renderPage(<RegistrarPage />);
+    renderAt("/registrar");
     expect(await screen.findByText(/Nenhum ciclo ativo/)).toBeInTheDocument();
   });
 
+  it("mostra um card por grupo com progresso e próximo prazo; concluídos fechados no fim", async () => {
+    seed();
+    Object.assign(db.goals[0] ?? {}, { dueDate: "2027-01-20" });
+    db.groups.push({ id: "g-2", cycleId: "c-1", name: "Saúde", weight: 10, icon: null, sort: 1 });
+    db.groups.push({ id: "g-3", cycleId: "c-1", name: "Leitura", weight: 10, icon: null, sort: 2 });
+    db.goals.push(corda, { ...corda, id: "feito", groupId: "g-1", name: "Feito", target: 1, sort: 2 });
+    db.goals.push({ ...corda, id: "lido", groupId: "g-3", name: "Lido", target: 1 });
+    db.logs.push(
+      {
+        id: "l-1",
+        goalId: "feito",
+        date: "2027-01-02",
+        kind: "progress",
+        amount: 1,
+        position: null,
+        points: 20,
+        note: null,
+        createdAt: 1,
+      },
+      {
+        id: "l-2",
+        goalId: "lido",
+        date: "2027-01-02",
+        kind: "progress",
+        amount: 1,
+        position: null,
+        points: 20,
+        note: null,
+        createdAt: 2,
+      },
+    );
+    renderAt("/registrar");
+
+    const estudos = await screen.findByRole("link", { name: "Estudos" });
+    // Média das metas: 0% + 0% + 100% → 33%.
+    expect(within(estudos).getByText("33% · 1 de 3 metas concluídas")).toBeInTheDocument();
+    expect(within(estudos).getByText("Próximo prazo: 20 de jan. (faltam 5 dias)")).toBeInTheDocument();
+    expect(within(estudos).queryByRole("article")).not.toBeInTheDocument();
+
+    const cards = screen.getAllByRole("link").map((a) => a.getAttribute("aria-label"));
+    expect(cards).toEqual(["Estudos", "Saúde", "Leitura (concluído)"]);
+    expect(
+      within(screen.getByRole("link", { name: "Leitura (concluído)" })).getByText("✓ Concluído"),
+    ).toBeInTheDocument();
+  });
+
+  it("clicar no grupo abre a tela dele mantendo a data; voltar preserva a data", async () => {
+    seed();
+    const user = userEvent.setup();
+    renderAt("/registrar");
+    fireEvent.change(await screen.findByLabelText("Data"), { target: { value: "2027-01-10" } });
+    await user.click(await screen.findByRole("link", { name: "Estudos" }));
+
+    expect(await screen.findByRole("heading", { name: /Estudos/, level: 1 })).toBeInTheDocument();
+    expect(screen.getByLabelText("Data")).toHaveValue("2027-01-10");
+    await user.click(within(screen.getByRole("article", { name: "Aulas" })).getByRole("button", { name: "+1" }));
+    await screen.findByText("Aulas: +15 pontos.");
+    expect(db.logs[0]?.date).toBe("2027-01-10");
+
+    await user.click(screen.getByRole("link", { name: "← Voltar" }));
+    expect(await screen.findByRole("link", { name: "Estudos" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Data")).toHaveValue("2027-01-10");
+  });
+
+  it("vários ciclos ativos: uma seção por ciclo; ciclo fora do período avisa", async () => {
+    seed();
+    db.cycles.push({ id: "c-2", name: "Saúde", startDate: "2027-01-10", endDate: "2027-01-31", status: "active" });
+    db.groups.push({ id: "g-2", cycleId: "c-2", name: "Exercício", weight: 10, icon: null, sort: 0 });
+    db.goals.push(corda);
+    renderAt("/registrar");
+
+    const saude = await screen.findByRole("region", { name: "Saúde" });
+    expect(screen.getByRole("heading", { name: "Q1", level: 2 })).toBeInTheDocument();
+    expect(await within(saude).findByRole("link", { name: "Exercício" })).toHaveAttribute(
+      "href",
+      "/registrar/c-2/g-2?data=2027-01-15",
+    );
+
+    fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2027-02-10" } });
+    expect(await within(saude).findByText(/Fora do período deste ciclo/)).toBeInTheDocument();
+    expect(within(saude).queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Estudos" })).toBeInTheDocument();
+  });
+});
+
+describe("Registrar — tela do grupo", () => {
   it("usa a data de hoje e registra +1 com pontos", async () => {
     seed();
     const user = userEvent.setup();
-    renderPage(<RegistrarPage />);
+    openGroup();
 
     expect(await screen.findByLabelText("Data")).toHaveValue("2027-01-15");
+    expect(screen.getByText("Q1")).toBeInTheDocument();
     const aulas = await screen.findByRole("article", { name: "Aulas" });
     await user.click(within(aulas).getByRole("button", { name: "+1" }));
 
@@ -65,20 +169,23 @@ describe("RegistrarPage", () => {
     expect(await screen.findByText("Aulas: +1 aulas")).toBeInTheDocument();
   });
 
-  it("concluir a meta mostra o bônus; desfazer estorna", async () => {
+  it("concluir move a meta para Concluídas no fim; desfazer estorna e reabre", async () => {
     seed();
     const user = userEvent.setup();
-    renderPage(<RegistrarPage />);
+    openGroup();
     const aulas = await screen.findByRole("article", { name: "Aulas" });
 
     await user.type(within(aulas).getByLabelText("Aulas: quantidade"), "3");
     await user.click(within(aulas).getByRole("button", { name: "Registrar" }));
     expect(await screen.findByText(/Meta concluída! \+250 de bônus/)).toBeInTheDocument();
-    expect(await within(aulas).findByText("Concluída")).toBeInTheDocument();
+    const concluidas = (await screen.findByText("Concluídas (1)")).closest("details") as HTMLElement;
+    expect(concluidas).not.toHaveAttribute("open");
+    expect(within(concluidas).getByRole("article", { name: "Aulas" })).toBeInTheDocument();
 
     const row = (await screen.findByText("Aulas: +3 aulas")).closest("li") as HTMLElement;
     await user.click(within(row).getByRole("button", { name: "Desfazer" }));
     expect(await screen.findByText("Registro desfeito (bônus estornado).")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/Concluídas/)).not.toBeInTheDocument());
     expect(db.logs).toHaveLength(0);
   });
 
@@ -86,7 +193,7 @@ describe("RegistrarPage", () => {
     seed();
     Object.assign(db.goals[0] ?? {}, { dueDate: "2027-01-20", earlyBonus: 40 });
     const user = userEvent.setup();
-    renderPage(<RegistrarPage />);
+    openGroup();
     const aulas = await screen.findByRole("article", { name: "Aulas" });
 
     await user.type(within(aulas).getByLabelText("Aulas: quantidade"), "3");
@@ -95,13 +202,12 @@ describe("RegistrarPage", () => {
     expect(await screen.findByText("Aulas: bônus antes do prazo")).toBeInTheDocument();
   });
 
-  it("mostra o prazo em relação à data escolhida e some após concluir ou vencer", async () => {
+  it("mostra o prazo em relação à data escolhida e some após vencer", async () => {
     seed();
     // Hoje (fake timers) é 15/01/2027.
     Object.assign(db.goals[0] ?? {}, { dueDate: "2027-01-20", earlyBonus: 40 });
     Object.assign(db.goals[1] ?? {}, { dueDate: "2027-01-16", earlyBonus: 10 });
-    const user = userEvent.setup();
-    renderPage(<RegistrarPage />);
+    openGroup();
     const aulas = await screen.findByRole("article", { name: "Aulas" });
     const livro = screen.getByRole("article", { name: "Livro" });
     expect(within(aulas).getByText("Prazo 20 de jan. · faltam 5 dias · +40 se concluir antes")).toBeInTheDocument();
@@ -112,56 +218,16 @@ describe("RegistrarPage", () => {
     fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2027-01-17" } });
     await within(aulas).findByText(/faltam 3 dias/);
     expect(within(livro).queryByText(/Prazo/)).not.toBeInTheDocument();
-
-    await user.type(within(aulas).getByLabelText("Aulas: quantidade"), "3");
-    await user.click(within(aulas).getByRole("button", { name: "Registrar" }));
-    await within(aulas).findByText("Concluída");
-    expect(within(aulas).queryByText(/Prazo/)).not.toBeInTheDocument();
-  });
-
-  it("vários ciclos ativos: uma seção por ciclo com a mesma data", async () => {
-    seed();
-    db.cycles.push({ id: "c-2", name: "Saúde", startDate: "2027-01-10", endDate: "2027-01-31", status: "active" });
-    db.groups.push({ id: "g-2", cycleId: "c-2", name: "Exercício", weight: 10, icon: null, sort: 0 });
-    db.goals.push({
-      id: "corda",
-      groupId: "g-2",
-      name: "Pular corda",
-      target: 12,
-      unit: "treinos",
-      mode: "count",
-      pointsPerUnit: 20,
-      completionBonus: 0,
-      dueDate: null,
-      earlyBonus: 0,
-      sort: 0,
-    });
-    const user = userEvent.setup();
-    renderPage(<RegistrarPage />);
-
-    const saude = await screen.findByRole("region", { name: "Saúde" });
-    expect(screen.getByRole("heading", { name: "Q1", level: 2 })).toBeInTheDocument();
-    const corda = await within(saude).findByRole("article", { name: "Pular corda" });
-    await user.click(within(corda).getByRole("button", { name: "+1" }));
-    expect(await screen.findByText("Pular corda: +20 pontos.")).toBeInTheDocument();
-    expect(db.logs).toMatchObject([{ goalId: "corda", date: "2027-01-15" }]);
-
-    // Data fora do ciclo Saúde: a seção avisa e esconde as metas; Q1 continua registrável.
-    fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2027-02-10" } });
-    expect(await within(saude).findByText(/Fora do período deste ciclo/)).toBeInTheDocument();
-    expect(within(saude).queryByRole("article")).not.toBeInTheDocument();
-    expect(screen.getByRole("article", { name: "Aulas" })).toBeInTheDocument();
   });
 
   it("meta de posição envia a página atual e mostra erro da API", async () => {
     seed();
     const user = userEvent.setup();
-    renderPage(<RegistrarPage />);
+    openGroup();
     const livro = await screen.findByRole("article", { name: "Livro" });
     expect(within(livro).queryByRole("button", { name: "+1" })).not.toBeInTheDocument();
 
-    const input = within(livro).getByLabelText("Livro: onde você parou");
-    await user.type(input, "40");
+    await user.type(within(livro).getByLabelText("Livro: onde você parou"), "40");
     await user.click(within(livro).getByRole("button", { name: "Registrar" }));
     expect(await screen.findByText("Livro: +80 pontos.")).toBeInTheDocument();
     expect(await screen.findByText("Livro: até 40 páginas (+40)")).toBeInTheDocument();
@@ -171,15 +237,37 @@ describe("RegistrarPage", () => {
     expect(await within(livro).findByRole("alert")).toHaveTextContent("maior que a atual (40)");
   });
 
-  it("trocar a data registra no dia escolhido", async () => {
+  it("data na URL: registra no dia escolhido e lista só os registros do grupo", async () => {
     seed();
+    db.groups.push({ id: "g-2", cycleId: "c-1", name: "Saúde", weight: 10, icon: null, sort: 1 });
+    db.goals.push(corda);
+    db.logs.push({
+      id: "l-x",
+      goalId: "corda",
+      date: "2027-01-10",
+      kind: "progress",
+      amount: 1,
+      position: null,
+      points: 20,
+      note: null,
+      createdAt: 1,
+    });
     const user = userEvent.setup();
-    renderPage(<RegistrarPage />);
-    const dateInput = await screen.findByLabelText("Data");
-    fireEvent.change(dateInput, { target: { value: "2027-01-10" } });
-    await user.click(within(screen.getByRole("article", { name: "Aulas" })).getByRole("button", { name: "+5" }));
+    openGroup("2027-01-10");
+
+    expect(await screen.findByLabelText("Data")).toHaveValue("2027-01-10");
+    await user.click(within(await screen.findByRole("article", { name: "Aulas" })).getByRole("button", { name: "+5" }));
     await screen.findByText(/Aulas: \+75 pontos/);
-    expect(db.logs[0]?.date).toBe("2027-01-10");
+    expect(db.logs.at(-1)?.date).toBe("2027-01-10");
     expect(screen.getByRole("heading", { name: /Registros de 10 de jan/ })).toBeInTheDocument();
+    expect(await screen.findByText("Aulas: +5 aulas")).toBeInTheDocument();
+    expect(screen.queryByText(/Pular corda/)).not.toBeInTheDocument();
+  });
+
+  it("grupo inexistente mostra aviso e link de volta", async () => {
+    seed();
+    renderAt("/registrar/c-1/nao-existe");
+    expect(await screen.findByText("Grupo não encontrado.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "← Voltar" })).toHaveAttribute("href", "/registrar");
   });
 });
