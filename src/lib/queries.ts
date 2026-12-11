@@ -84,11 +84,6 @@ export const useUpdateReward = () =>
   useRewardMutation(({ id, ...v }: RewardUpdate & { id: string }) => api.patch<Reward>(`/rewards/${id}`, v));
 export const useDeleteReward = () => useRewardMutation((id: string) => api.del(`/rewards/${id}`));
 
-export const useActiveCycle = () => {
-  const q = useCycles();
-  return { ...q, data: q.data?.find((c) => c.status === "active") ?? null };
-};
-
 export const useLogs = (cycleId: string, date?: string) =>
   useQuery({
     queryKey: keys.logs(cycleId, date),

@@ -97,6 +97,15 @@ describe("exportar e importar", () => {
     expect(reexport.cycles[0]?.groups[0]?.goals[0]).toMatchObject({ dueDate: null, earlyBonus: 0 });
   });
 
+  it("importa arquivo com vários ciclos ativos", async () => {
+    const { ana } = await cenario();
+    const backup = (await ana.get<Backup>("/api/data/export")).body;
+    const doisAtivos = { ...backup, cycles: backup.cycles.map((c) => ({ ...c, status: "active" as const })) };
+    const res = await ana.post<ImportSummary>("/api/data/import", doisAtivos);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ cycles: 2 });
+  });
+
   it("importar substitui os dados atuais do usuário", async () => {
     const { ana, atual } = await cenario();
     const vazio: Backup = {
@@ -116,11 +125,6 @@ describe("exportar e importar", () => {
   it("arquivo inválido é recusado sem apagar nada", async () => {
     const { ana } = await cenario();
     const backup = (await ana.get<Backup>("/api/data/export")).body;
-    const doisAtivos = { ...backup, cycles: backup.cycles.map((c) => ({ ...c, status: "active" })) };
-    const res = await ana.post("/api/data/import", doisAtivos);
-    expect(res.status).toBe(400);
-    expect(res.body).toMatchObject({ error: { fields: { cycles: "O arquivo tem mais de um ciclo ativo" } } });
-
     const gastador = {
       ...backup,
       redemptions: [{ rewardKey: null, name: "X", icon: null, cost: 999_999, createdAt: 1 }],

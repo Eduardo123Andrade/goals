@@ -35,13 +35,6 @@ export const handlers = [
   http.get("/api/cycles", () => HttpResponse.json(db.cycles)),
   http.post("/api/cycles", async ({ request }) => {
     const body = (await request.json()) as Omit<Cycle, "id" | "status">;
-    const active = db.cycles.find((c) => c.status === "active");
-    if (active) {
-      return HttpResponse.json(
-        { error: { code: "conflict", message: `Já existe um ciclo ativo ("${active.name}"). Encerre-o antes.` } },
-        { status: 409 },
-      );
-    }
     const cycle: Cycle = { id: nextId("c"), status: "active", ...body };
     db.cycles.push(cycle);
     return HttpResponse.json(cycle, { status: 201 });
