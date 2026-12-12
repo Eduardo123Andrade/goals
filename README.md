@@ -6,6 +6,29 @@ App web para acompanhar metas pessoais com dashboards de progresso e pontos troc
 - Planejamento completo em [PLANO.md](PLANO.md).
 - `referencia/` contém o protótipo e os dados de exemplo da planilha original (não usados pelo app).
 
+## Arquitetura
+
+Frontend e backend ficam no mesmo projeto e no mesmo deploy, servidos pelo mesmo domínio. Mas existe um servidor: o **Cloudflare Worker**. O Hono e o acesso ao D1 rodam nele, nunca no navegador.
+
+```
+Navegador (React)                 Cloudflare (edge)
+┌──────────────┐   fetch /api/*   ┌────────────────────────────┐
+│ src/         │ ───────────────► │ Worker (worker/index.ts)   │
+│ React + Vite │ ◄─────────────── │  Hono → rotas → Drizzle ───┼──► D1 (SQLite)
+└──────────────┘      JSON        │                            │
+       ▲                          │ Assets estáticos (dist/)   │
+       └──── HTML/JS/CSS ─────────┤  index.html, JS, CSS       │
+                                  └────────────────────────────┘
+```
+
+- **Frontend (`src/`)**: React no navegador. Não sabe que o D1 existe; só chama `fetch('/api/...')` (`src/lib/api.ts`).
+- **Backend (`worker/`)**: Worker com **Hono** (`worker/app.ts`) servindo as rotas da API (`/cycles`, `/groups`, `/goals`, `/logs`, `/points`, `/rewards`, `/redemptions`, `/dashboard`…), login com Google no servidor (`worker/auth.ts`, sessão no banco) e **Drizzle** para falar com o D1 pelo binding `DB`.
+- **D1**: SQLite gerenciado pela Cloudflare. Só o Worker acessa, pelo binding; não tem URL pública. As rotas filtram tudo por `user_id` da sessão, então cada usuário só vê os próprios dados.
+
+**Roteamento** (`wrangler.jsonc`): `/api/*` vai primeiro para o Worker (`run_worker_first`); o resto (`/`, `/registrar`…) é servido como arquivo estático do build do React, com fallback de SPA para o `index.html`.
+
+**Em desenvolvimento**: o `@cloudflare/vite-plugin` (`vite.config.ts`) roda o Worker dentro do processo do Vite, no runtime da Cloudflare (workerd), com o D1 **local** em `.wrangler/`. Parece uma coisa só, mas são dois ambientes: o React no navegador e o Worker no processo do Vite.
+
 ## Rodando local
 
 Requer Node 22+.
