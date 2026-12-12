@@ -14,7 +14,14 @@ export default defineConfig({
             return {
               wrangler: { configPath: "./wrangler.jsonc" },
               miniflare: {
-                bindings: { ENVIRONMENT: "test", TEST_MIGRATIONS: migrations },
+                bindings: {
+                  ENVIRONMENT: "test",
+                  TEST_MIGRATIONS: migrations,
+                  BETTER_AUTH_SECRET: "segredo-de-teste-com-pelo-menos-32-caracteres",
+                  BETTER_AUTH_URL: "http://localhost",
+                  GOOGLE_CLIENT_ID: "google-client-id-teste",
+                  GOOGLE_CLIENT_SECRET: "google-client-secret-teste",
+                },
               },
             };
           }),

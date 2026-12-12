@@ -15,7 +15,13 @@ npm install
 npm run dev          # http://localhost:5173 (front + API em /api, D1 local em .wrangler/)
 ```
 
-A partir da fase 1 (login), copie `.dev.vars.example` para `.dev.vars` e preencha as credenciais do Google.
+### Login com Google
+
+1. Crie um OAuth Client ID (aplicação Web) no Google Cloud Console — passo a passo em [PLANO.md](PLANO.md#login-com-google--configuração).
+   - Origem autorizada: `http://localhost:5173`
+   - Redirecionamento: `http://localhost:5173/api/auth/callback/google`
+2. `cp .dev.vars.example .dev.vars` e preencha `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `BETTER_AUTH_SECRET` (`openssl rand -hex 32`).
+3. `npm run db:migrate:local` para criar as tabelas no D1 local.
 
 ## Scripts
 
