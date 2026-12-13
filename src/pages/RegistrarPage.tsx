@@ -1,11 +1,61 @@
-import { type FormEvent, useId, useState } from "react";
-import { Link } from "react-router";
-import type { Cycle, CycleTree, GoalWithProgress, LogEntry } from "../../shared/schemas";
+import { useId, useState } from "react";
+import { Link, Route, Routes, useParams, useSearchParams } from "react-router";
+import type { Cycle, GroupWithGoals } from "../../shared/schemas";
+import { DayLogs } from "../components/DayLogs";
+import { GoalEntry } from "../components/GoalEntry";
 import { ProgressBar } from "../components/ProgressBar";
 import { errorMessage } from "../lib/api";
-import { clampDate, daysBetween, todayLocal } from "../lib/date";
-import { formatDate, formatNumber, formatShortDate } from "../lib/format";
-import { useCreateLog, useCycles, useCycleTree, useLogs, useUndoLog } from "../lib/queries";
+import { clampDate, todayLocal } from "../lib/date";
+import { formatDate, formatPercent, formatShortDate } from "../lib/format";
+import { openFirst, summarizeGroup } from "../lib/groupSummary";
+import { useCycles, useCycleTree } from "../lib/queries";
+
+/** Rotas de /registrar: visão geral (cards de grupo) e a tela de um grupo. */
+export function RegistrarRoutes() {
+  return (
+    <Routes>
+      <Route index element={<RegistrarPage />} />
+      <Route path=":cycleId/:groupId" element={<RegistrarGroupPage />} />
+    </Routes>
+  );
+}
+
+/**
+ * Data escolhida para registrar, guardada na URL (`?data=AAAA-MM-DD`) para não se perder
+ * ao entrar num grupo e voltar. Sem data na URL, usa hoje limitado ao período.
+ */
+function useEntryDate(min: string, max: string) {
+  const [params, setParams] = useSearchParams();
+  const raw = params.get("data");
+  const date = clampDate(raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : todayLocal(), min, max);
+  const setDate = (value: string) => setParams({ data: value }, { replace: true });
+  return [date, setDate] as const;
+}
+
+function DatePicker({
+  date,
+  min,
+  max,
+  onChange,
+}: {
+  date: string;
+  min: string;
+  max: string;
+  onChange: (d: string) => void;
+}) {
+  return (
+    <label className="date-picker">
+      Data{" "}
+      <input
+        type="date"
+        value={date}
+        min={min}
+        max={max}
+        onChange={(e) => e.target.value && onChange(e.target.value)}
+      />
+    </label>
+  );
+}
 
 export function RegistrarPage() {
   const cycles = useCycles();
@@ -22,14 +72,11 @@ export function RegistrarPage() {
       </section>
     );
   }
-  return <Registrar cycles={active} />;
+  return <Overview cycles={active} />;
 }
 
-/** Uma data para todos os ciclos ativos; cada ciclo aparece numa seção própria. */
-function Registrar({ cycles }: { cycles: Cycle[] }) {
-  const [date, setDate] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
-
+/** Uma data para todos os ciclos ativos; cada ciclo mostra seus grupos como cards. */
+function Overview({ cycles }: { cycles: Cycle[] }) {
   // Datas YYYY-MM-DD ordenam como texto: período que cobre todos os ciclos ativos.
   const min = cycles.map((c) => c.startDate).sort()[0] ?? "";
   const max =
@@ -37,56 +84,32 @@ function Registrar({ cycles }: { cycles: Cycle[] }) {
       .map((c) => c.endDate)
       .sort()
       .at(-1) ?? "";
-  const selected = date ?? clampDate(todayLocal(), min, max);
+  const [date, setDate] = useEntryDate(min, max);
   const multiple = cycles.length > 1;
 
   return (
     <section>
       <div className="page-head">
         <h1>Registrar</h1>
-        <label className="date-picker">
-          Data{" "}
-          <input
-            type="date"
-            value={selected}
-            min={min}
-            max={max}
-            onChange={(e) => e.target.value && setDate(e.target.value)}
-          />
-        </label>
+        <DatePicker date={date} min={min} max={max} onChange={setDate} />
       </div>
-
-      <p className="toast" aria-live="polite">
-        {feedback}
-      </p>
-
       {cycles.map((c) => (
-        <CycleEntries key={c.id} cycleId={c.id} date={selected} showTitle={multiple} onFeedback={setFeedback} />
+        <CycleGroups key={c.id} cycleId={c.id} date={date} showTitle={multiple} />
       ))}
     </section>
   );
 }
 
-function CycleEntries({
-  cycleId,
-  date,
-  showTitle,
-  onFeedback,
-}: {
-  cycleId: string;
-  date: string;
-  showTitle: boolean;
-  onFeedback: (msg: string) => void;
-}) {
+function CycleGroups({ cycleId, date, showTitle }: { cycleId: string; date: string; showTitle: boolean }) {
   const tree = useCycleTree(cycleId);
   const titleId = useId();
   if (tree.isPending) return <p>Carregando…</p>;
   if (tree.isError) return <p role="alert">{errorMessage(tree.error)}</p>;
 
   const cycle = tree.data;
-  const goals = cycle.groups.flatMap((g) => g.goals);
+  const groups = cycle.groups.filter((g) => g.goals.length > 0);
   const inRange = date >= cycle.startDate && date <= cycle.endDate;
-  const H = showTitle ? "h3" : "h2";
+  const ordered = openFirst(groups, (g) => summarizeGroup(g.goals, date).completed);
 
   return (
     <section className="cycle-section" aria-labelledby={showTitle ? titleId : undefined}>
@@ -95,201 +118,138 @@ function CycleEntries({
           {cycle.name}
         </h2>
       )}
-
-      {goals.length === 0 && (
+      {groups.length === 0 && (
         <p>
           Este ciclo ainda não tem metas. <Link to={`/metas/${cycle.id}`}>Cadastre as metas</Link>.
         </p>
       )}
-
-      {!inRange && goals.length > 0 && (
+      {!inRange && groups.length > 0 && (
         <p className="muted">
           Fora do período deste ciclo ({formatDate(cycle.startDate)} – {formatDate(cycle.endDate)}).
         </p>
       )}
-
-      {inRange &&
-        cycle.groups
-          .filter((g) => g.goals.length > 0)
-          .map((g) => (
-            <div key={g.id} className="entry-group">
-              <H>
-                {g.icon && <span aria-hidden>{g.icon} </span>}
-                {g.name}
-              </H>
-              <div className="entry-grid">
-                {g.goals.map((goal) => (
-                  <GoalEntry key={goal.id} goal={goal} date={date} onFeedback={onFeedback} />
-                ))}
-              </div>
-            </div>
+      {inRange && (
+        <div className="group-grid">
+          {ordered.map((g) => (
+            <GroupCard key={g.id} cycleId={cycle.id} group={g} date={date} />
           ))}
-
-      {inRange && <DayLogs cycle={cycle} date={date} heading={H} onFeedback={onFeedback} />}
+        </div>
+      )}
     </section>
   );
 }
 
-function GoalEntry({
-  goal,
-  date,
-  onFeedback,
-}: {
-  goal: GoalWithProgress;
-  date: string;
-  onFeedback: (msg: string) => void;
-}) {
-  const create = useCreateLog();
-  const [value, setValue] = useState("");
-  const isPosition = goal.mode === "position";
+function GroupCard({ cycleId, group, date }: { cycleId: string; group: GroupWithGoals; date: string }) {
+  const s = summarizeGroup(group.goals, date);
+  const to = `/registrar/${cycleId}/${group.id}?data=${date}`;
+  const title = (
+    <strong>
+      {group.icon && <span aria-hidden>{group.icon} </span>}
+      {group.name}
+    </strong>
+  );
 
-  async function submit(input: { amount?: number; position?: number }) {
-    try {
-      const res = await create.mutateAsync({ goalId: goal.id, date, ...input });
-      setValue("");
-      const bonus = res.bonus ? ` 🎉 Meta concluída! +${formatNumber(res.bonus.points)} de bônus` : "";
-      const early = res.earlyBonus ? ` ⏱️ Antes do prazo: +${formatNumber(res.earlyBonus.points)}` : "";
-      onFeedback(`${goal.name}: +${formatNumber(res.log.points)} pontos.${bonus}${early}`);
-    } catch {
-      // erro exibido abaixo via create.error
-    }
+  if (s.completed) {
+    return (
+      <Link to={to} className="card group-card closed" aria-label={`${group.name} (concluído)`}>
+        {title}
+        <span className="badge active">✓ Concluído</span>
+      </Link>
+    );
   }
-
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    const n = Number(value);
-    if (value.trim() === "" || !Number.isFinite(n)) return;
-    submit(isPosition ? { position: n } : { amount: n });
-  }
-
-  const busy = create.isPending;
 
   return (
-    <article className={`card entry${goal.completed ? " done" : ""}`} aria-label={goal.name}>
-      <header>
-        <strong>{goal.name}</strong>
-        {goal.completed && <span className="badge active">Concluída</span>}
-      </header>
-      <ProgressBar value={goal.progress} max={goal.target} label={`Progresso de ${goal.name}`} />
+    <Link to={to} className="card group-card" aria-label={group.name}>
+      {title}
+      <ProgressBar value={s.ratio} max={1} label={`Progresso de ${group.name}`} />
       <div className="muted">
-        {formatNumber(goal.progress)} / {formatNumber(goal.target)} {goal.unit}
+        {formatPercent(s.ratio)} · {s.done} de {s.total} {s.total === 1 ? "meta concluída" : "metas concluídas"}
       </div>
-      <Deadline goal={goal} date={date} />
-
-      {isPosition && goal.completed ? null : (
-        <form className="entry-form" onSubmit={handleSubmit} noValidate>
-          {!isPosition && (
-            <>
-              <button type="button" disabled={busy} onClick={() => submit({ amount: 1 })}>
-                +1
-              </button>
-              <button type="button" disabled={busy} onClick={() => submit({ amount: 5 })}>
-                +5
-              </button>
-            </>
-          )}
-          <input
-            type="number"
-            inputMode="numeric"
-            aria-label={isPosition ? `${goal.name}: onde você parou` : `${goal.name}: quantidade`}
-            placeholder={isPosition ? `${goal.unit} atual` : "qtd."}
-            min={isPosition ? goal.progress + 1 : 1}
-            max={isPosition ? goal.target : undefined}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-          />
-          <button type="submit" className="primary" disabled={busy || value.trim() === ""}>
-            Registrar
-          </button>
-        </form>
+      {s.nextDue && (
+        <div className={s.nextDue.days <= 1 ? "deadline urgent" : "muted"}>
+          Próximo prazo: {s.nextDue.days === 0 ? "hoje" : formatShortDate(s.nextDue.date)}
+          {s.nextDue.days > 0 && ` (faltam ${s.nextDue.days} ${s.nextDue.days === 1 ? "dia" : "dias"})`}
+        </div>
       )}
-      {create.isError && (
-        <p role="alert" className="form-error">
-          {errorMessage(create.error)}
-        </p>
-      )}
-    </article>
+    </Link>
   );
 }
 
-/**
- * Prazo da meta em relação à data escolhida para registrar (é a data do registro que
- * decide o bônus antecipado). Some quando a meta está concluída ou o prazo já passou.
- */
-function Deadline({ goal, date }: { goal: GoalWithProgress; date: string }) {
-  if (!goal.dueDate || goal.completed) return null;
-  const days = daysBetween(date, goal.dueDate);
-  if (days < 0) return null;
-  const bonus = goal.earlyBonus > 0 ? goal.earlyBonus : null;
-  let text: string;
-  let urgent = false;
-  if (days === 0) {
-    text = "Prazo hoje";
-  } else if (days === 1) {
-    text = bonus ? `Prazo amanhã · último dia para o bônus antecipado (+${formatNumber(bonus)})` : "Prazo amanhã";
-    urgent = bonus !== null;
-  } else {
-    text = `Prazo ${formatShortDate(goal.dueDate)} · faltam ${days} dias`;
-    if (bonus) text += ` · +${formatNumber(bonus)} se concluir antes`;
+/** Tela de um grupo: metas abertas para registrar, concluídas recolhidas no fim e registros do dia. */
+export function RegistrarGroupPage() {
+  const { cycleId = "", groupId = "" } = useParams();
+  const tree = useCycleTree(cycleId);
+  if (tree.isPending) return <p>Carregando…</p>;
+  if (tree.isError) return <p role="alert">{errorMessage(tree.error)}</p>;
+  const group = tree.data.groups.find((g) => g.id === groupId);
+  if (!group) {
+    return (
+      <section>
+        <p role="alert">Grupo não encontrado.</p>
+        <Link to="/registrar">← Voltar</Link>
+      </section>
+    );
   }
-  return <div className={`deadline${urgent ? " urgent" : " muted"}`}>{text}</div>;
+  return <GroupEntries cycleName={tree.data.name} cycleId={cycleId} range={tree.data} group={group} />;
 }
 
-function DayLogs({
-  cycle,
-  date,
-  heading: H,
-  onFeedback,
+function GroupEntries({
+  cycleName,
+  cycleId,
+  range,
+  group,
 }: {
-  cycle: CycleTree;
-  date: string;
-  heading: "h2" | "h3";
-  onFeedback: (m: string) => void;
+  cycleName: string;
+  cycleId: string;
+  range: { startDate: string; endDate: string };
+  group: GroupWithGoals;
 }) {
-  const logs = useLogs(cycle.id, date);
-  const undo = useUndoLog();
-  const goalsById = new Map(cycle.groups.flatMap((g) => g.goals).map((goal) => [goal.id, goal]));
-
-  function describe(log: LogEntry) {
-    const goal = goalsById.get(log.goalId);
-    if (log.kind === "bonus") return `${goal?.name ?? "Meta"}: bônus de conclusão`;
-    if (log.kind === "early_bonus") return `${goal?.name ?? "Meta"}: bônus antes do prazo`;
-    if (log.position !== null) return `${goal?.name}: até ${log.position} ${goal?.unit} (+${log.amount})`;
-    return `${goal?.name}: +${log.amount} ${goal?.unit}`;
-  }
-
-  async function handleUndo(log: LogEntry) {
-    try {
-      const res = await undo.mutateAsync(log.id);
-      onFeedback(`Registro desfeito${res.revokedBonus ? " (bônus estornado)" : ""}.`);
-    } catch {
-      // exibido abaixo
-    }
-  }
+  const [date, setDate] = useEntryDate(range.startDate, range.endDate);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const open = group.goals.filter((g) => !g.completed);
+  const done = group.goals.filter((g) => g.completed);
 
   return (
-    <div className="day-logs">
-      <H>Registros de {formatDate(date)}</H>
-      {undo.isError && (
-        <p role="alert" className="form-error">
-          {errorMessage(undo.error)}
-        </p>
-      )}
-      {logs.isPending && <p>Carregando…</p>}
-      {logs.data?.length === 0 && <p className="muted">Nada registrado neste dia.</p>}
-      <ul className="list">
-        {logs.data?.map((log) => (
-          <li key={log.id} className="log-row">
-            <span>{describe(log)}</span>
-            <span className="points">+{formatNumber(log.points)} pts</span>
-            {log.kind === "progress" && (
-              <button type="button" disabled={undo.isPending} onClick={() => handleUndo(log)}>
-                Desfazer
-              </button>
-            )}
-          </li>
+    <section>
+      <Link to={`/registrar?data=${date}`} className="back-link">
+        ← Voltar
+      </Link>
+      <div className="page-head">
+        <div>
+          <h1>
+            {group.icon && <span aria-hidden>{group.icon} </span>}
+            {group.name}
+          </h1>
+          <div className="muted">{cycleName}</div>
+        </div>
+        <DatePicker date={date} min={range.startDate} max={range.endDate} onChange={setDate} />
+      </div>
+
+      <p className="toast" aria-live="polite">
+        {feedback}
+      </p>
+
+      {group.goals.length === 0 && <p>Este grupo ainda não tem metas.</p>}
+      {open.length === 0 && done.length > 0 && <p className="muted">Todas as metas deste grupo foram concluídas. 🎉</p>}
+
+      <div className="entry-grid">
+        {open.map((goal) => (
+          <GoalEntry key={goal.id} goal={goal} date={date} onFeedback={setFeedback} />
         ))}
-      </ul>
-    </div>
+      </div>
+
+      {done.length > 0 && (
+        <details className="done-goals">
+          <summary>Concluídas ({done.length})</summary>
+          <div className="entry-grid">
+            {done.map((goal) => (
+              <GoalEntry key={goal.id} goal={goal} date={date} onFeedback={setFeedback} />
+            ))}
+          </div>
+        </details>
+      )}
+
+      <DayLogs cycleId={cycleId} goals={group.goals} date={date} onFeedback={setFeedback} />
+    </section>
   );
 }
