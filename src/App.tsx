@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes } from "react-router";
 import { Layout } from "./components/Layout";
 import { RequireAuth } from "./components/RequireAuth";
 import { CyclePage } from "./pages/CyclePage";
+import { DadosPage } from "./pages/DadosPage";
 import { LoginPage } from "./pages/LoginPage";
 import { LojaPage } from "./pages/LojaPage";
 import { MetasPage } from "./pages/MetasPage";
@@ -24,6 +25,7 @@ export function AppRoutes() {
         <Route path="metas" element={<MetasPage />} />
         <Route path="metas/:cycleId" element={<CyclePage />} />
         <Route path="loja" element={<LojaPage />} />
+        <Route path="dados" element={<DadosPage />} />
       </Route>
     </Routes>
   );

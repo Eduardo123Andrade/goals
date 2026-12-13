@@ -610,3 +610,28 @@ button.danger {
 .history {
   margin-top: 2rem;
 }
+
+/* ---------- Fase 6: dados ---------- */
+
+.file-input {
+  display: inline-block;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.file-input:focus-within {
+  outline: 2px solid var(--accent);
+}
+
+.file-input input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.pending-import {
+  margin-top: 1rem;
+}

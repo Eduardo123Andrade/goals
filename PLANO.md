@@ -84,7 +84,7 @@ Camadas: **rota** (valida entrada com Zod, chama serviço) → **serviço** (reg
 | GET | `/api/dashboard/:cycleId` | progresso geral, por grupo/meta, série diária, ritmo necessário, saldo |
 | GET/POST/PATCH/DELETE | `/api/rewards[/:id]` | recompensas |
 | GET/POST | `/api/redemptions` | histórico / resgatar (checa saldo) |
-| GET | `/api/export` · POST `/api/import` | backup em JSON dos dados do usuário |
+| GET | `/api/data/export` · POST `/api/data/import` | backup em JSON dos dados do usuário (importar substitui tudo, numa transação) |
 
 ### Regras importantes
 
@@ -116,7 +116,7 @@ Ver seção **Testes** abaixo.
 | 3 | Registro diário + cálculo de pontos e bônus | registrar e desfazer atualiza pontos corretamente |
 | 4 | Painel com gráficos e ritmo | números batem com um cálculo manual |
 | 5 | Loja e resgates | saldo nunca fica negativo |
-| 6 | Exportação/backup do banco local | dados sobrevivem a reinício e há backup |
+| 6 | Exportação/importação JSON por usuário (tela Dados) + `npm run db:backup` do banco local | dados sobrevivem a reinício e há backup |
 | 7 (futuro) | Deploy no Cloudflare + PWA | app publicado, instalado no celular |
 
 Cada fase só fecha com os testes dela passando no CI.

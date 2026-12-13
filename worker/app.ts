@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { type Auth, createAuth, type SessionUser } from "./auth";
 import { HttpError } from "./lib/http";
+import { backupRoute } from "./routes/backup";
 import { cyclesRoute } from "./routes/cycles";
 import { dashboardRoute } from "./routes/dashboard";
 import { goalsRoute } from "./routes/goals";
@@ -54,6 +55,7 @@ export function createApp() {
   app.route("/points", pointsRoute);
   app.route("/dashboard", dashboardRoute);
   app.route("/redemptions", redemptionsRoute);
+  app.route("/data", backupRoute);
 
   app.use("/test/*", async (c, next) => {
     if (c.env.ENVIRONMENT !== "test") return c.notFound();

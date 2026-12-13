@@ -1,0 +1,164 @@
+import { describe, expect, it } from "vitest";
+import type { Backup, ImportSummary } from "../../shared/backup";
+import type { CycleTree, Points, Redemption } from "../../shared/schemas";
+import { loginClient } from "../../test/worker-helpers";
+
+async function cenario() {
+  const ana = await loginClient("ana@example.com");
+  const antigo = await ana.makeCycle({ name: "2026", startDate: "2026-01-01", endDate: "2026-12-31" });
+  const g0 = await ana.makeGroup(antigo.id, { name: "Antigo", weight: 5 });
+  const velha = await ana.makeGoal(g0.id, { name: "Velha", target: 2, pointsPerUnit: 10, completionBonus: 50 });
+  await ana.post("/api/logs", { goalId: velha.id, date: "2026-05-01", amount: 2 });
+  await ana.post(`/api/cycles/${antigo.id}/close`);
+
+  const atual = await ana.makeCycle({ name: "2027", startDate: "2027-01-01", endDate: "2027-12-31" });
+  const g1 = await ana.makeGroup(atual.id, { name: "Livros", weight: 20, icon: "📚" });
+  const livro = await ana.makeGoal(g1.id, {
+    name: "Livro",
+    mode: "position",
+    unit: "páginas",
+    target: 100,
+    pointsPerUnit: 2,
+  });
+  await ana.post("/api/logs", { goalId: livro.id, date: "2027-01-03", position: 30, note: "bom" });
+  const cafe = await ana.makeReward({ name: "Café", cost: 50, icon: "☕" });
+  await ana.post("/api/redemptions", { rewardId: cafe.id });
+  return { ana, atual };
+}
+
+describe("exportar e importar", () => {
+  it("exporta tudo do usuário num formato estável", async () => {
+    const { ana } = await cenario();
+    const res = await ana.get<Backup>("/api/data/export");
+    expect(res.status).toBe(200);
+    const b = res.body;
+    expect(b).toMatchObject({ format: "metas-backup", version: 1 });
+    expect(b.cycles.map((c) => [c.name, c.status])).toEqual([
+      ["2026", "closed"],
+      ["2027", "active"],
+    ]);
+    expect(b.cycles[0]?.groups[0]?.goals[0]?.logs.map((l) => [l.kind, l.points])).toEqual([
+      ["progress", 20],
+      ["bonus", 50],
+    ]);
+    expect(b.cycles[1]?.groups[0]?.goals[0]?.logs[0]).toMatchObject({ position: 30, note: "bom", points: 60 });
+    expect(b.rewards).toEqual([expect.objectContaining({ name: "Café", cost: 50 })]);
+    expect(b.redemptions).toEqual([expect.objectContaining({ name: "Café", rewardKey: b.rewards[0]?.key })]);
+  });
+
+  it("importar em outra conta reproduz os dados e o saldo", async () => {
+    const { ana } = await cenario();
+    const backup = (await ana.get<Backup>("/api/data/export")).body;
+    const bruno = await loginClient("bruno@example.com");
+
+    const res = await bruno.post<ImportSummary>("/api/data/import", backup);
+    expect(res.body).toEqual({ cycles: 2, goals: 2, logs: 3, rewards: 1, redemptions: 1 });
+    expect((await bruno.get<Points>("/api/points")).body).toEqual((await ana.get<Points>("/api/points")).body);
+
+    const reexport = (await bruno.get<Backup>("/api/data/export")).body;
+    const semVolateis = (b: Backup) => ({
+      ...b,
+      exportedAt: "",
+      rewards: b.rewards.map((r) => ({ ...r, key: "" })),
+      redemptions: b.redemptions.map((r) => ({ ...r, rewardKey: r.rewardKey ? "" : null })),
+    });
+    expect(semVolateis(reexport)).toEqual(semVolateis(backup));
+
+    // O resgate continua ligado à recompensa importada.
+    const [red] = (await bruno.get<Redemption[]>("/api/redemptions")).body;
+    expect(red?.rewardId).toBeTruthy();
+  });
+
+  it("importar substitui os dados atuais do usuário", async () => {
+    const { ana, atual } = await cenario();
+    const vazio: Backup = {
+      format: "metas-backup",
+      version: 1,
+      exportedAt: "x",
+      cycles: [],
+      rewards: [],
+      redemptions: [],
+    };
+    await ana.post("/api/data/import", vazio);
+    expect((await ana.get("/api/cycles")).body).toEqual([]);
+    expect((await ana.get(`/api/cycles/${atual.id}/tree`)).status).toBe(404);
+    expect((await ana.get<Points>("/api/points")).body).toEqual({ earned: 0, spent: 0, balance: 0 });
+  });
+
+  it("arquivo inválido é recusado sem apagar nada", async () => {
+    const { ana } = await cenario();
+    const backup = (await ana.get<Backup>("/api/data/export")).body;
+    const doisAtivos = { ...backup, cycles: backup.cycles.map((c) => ({ ...c, status: "active" })) };
+    const res = await ana.post("/api/data/import", doisAtivos);
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ error: { fields: { cycles: "O arquivo tem mais de um ciclo ativo" } } });
+
+    const gastador = {
+      ...backup,
+      redemptions: [{ rewardKey: null, name: "X", icon: null, cost: 999_999, createdAt: 1 }],
+    };
+    expect((await ana.post("/api/data/import", gastador)).status).toBe(400);
+    expect((await ana.post("/api/data/import", { format: "outro" })).status).toBe(400);
+
+    expect((await ana.get<unknown[]>("/api/cycles")).body).toHaveLength(2);
+  });
+
+  it("importa volumes acima do limite de parâmetros do D1", async () => {
+    const ana = await loginClient("ana@example.com");
+    const logs = Array.from({ length: 400 }, (_, i) => ({
+      date: "2027-01-01",
+      kind: "progress" as const,
+      amount: 1,
+      position: null,
+      points: 1,
+      note: null,
+      createdAt: i,
+    }));
+    const backup: Backup = {
+      format: "metas-backup",
+      version: 1,
+      exportedAt: "x",
+      cycles: [
+        {
+          name: "Grande",
+          startDate: "2027-01-01",
+          endDate: "2027-12-31",
+          status: "active",
+          groups: [
+            {
+              name: "G",
+              weight: 1,
+              icon: null,
+              sort: 0,
+              goals: [
+                {
+                  name: "M",
+                  target: 1000,
+                  unit: "u",
+                  mode: "count",
+                  pointsPerUnit: 1,
+                  completionBonus: 0,
+                  sort: 0,
+                  logs,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      rewards: [],
+      redemptions: [],
+    };
+    expect((await ana.post<ImportSummary>("/api/data/import", backup)).body.logs).toBe(400);
+    const [cycle] = (await ana.get<{ id: string }[]>("/api/cycles")).body;
+    const tree = await ana.get<CycleTree>(`/api/cycles/${cycle?.id}/tree`);
+    expect(tree.body.groups[0]?.goals[0]?.progress).toBe(400);
+  });
+
+  it("exportação contém só os dados do próprio usuário", async () => {
+    await cenario();
+    const bruno = await loginClient("bruno@example.com");
+    const b = (await bruno.get<Backup>("/api/data/export")).body;
+    expect([b.cycles, b.rewards, b.redemptions]).toEqual([[], [], []]);
+  });
+});
