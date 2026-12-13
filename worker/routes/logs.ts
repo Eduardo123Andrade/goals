@@ -1,4 +1,4 @@
-import { and, desc, eq, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { logCreateSchema } from "../../shared/schemas";
 import type { AppEnv } from "../app";
@@ -62,7 +62,7 @@ export const logsRoute = new Hono<AppEnv>()
     const state = await loadGoalState(db, goal.id);
     let plan: ReturnType<typeof planEntry>;
     try {
-      plan = planEntry(goal, state, { amount: data.amount, position: data.position });
+      plan = planEntry(goal, state, { amount: data.amount, position: data.position, date: data.date });
     } catch (err) {
       scoringError(err);
     }
@@ -79,31 +79,33 @@ export const logsRoute = new Hono<AppEnv>()
         note: data.note || null,
       })
       .returning();
+    const bonusInsert = (kind: "bonus" | "early_bonus", points: number) =>
+      db
+        .insert(logs)
+        .values({ ...base, kind, amount: 0, points })
+        .returning();
+    const bonusInserts = [
+      ...(plan.bonus !== null ? [bonusInsert("bonus", plan.bonus)] : []),
+      ...(plan.earlyBonus !== null ? [bonusInsert("early_bonus", plan.earlyBonus)] : []),
+    ];
     let inserted: Awaited<typeof progressInsert>[];
     try {
-      inserted =
-        plan.bonus !== null
-          ? await db.batch([
-              progressInsert,
-              db
-                .insert(logs)
-                .values({ ...base, kind: "bonus", amount: 0, points: plan.bonus })
-                .returning(),
-            ])
-          : [await progressInsert];
+      inserted = bonusInserts.length > 0 ? await db.batch([progressInsert, ...bonusInserts]) : [await progressInsert];
     } catch (err) {
-      // Índice único do bônus: outro registro concluiu a meta ao mesmo tempo.
+      // Índices únicos dos bônus: outro registro concluiu a meta ao mesmo tempo.
       if (String(err).includes("UNIQUE")) throw conflict("A meta foi atualizada ao mesmo tempo; tente de novo");
       throw err;
     }
 
-    const [logRow] = inserted[0] ?? [];
-    const [bonusRow] = inserted[1] ?? [];
+    const [logRow, ...bonusRows] = inserted.map((rows) => rows[0]);
     if (!logRow) throw new Error("insert sem retorno");
+    const bonusRow = bonusRows.find((r) => r?.kind === "bonus");
+    const earlyRow = bonusRows.find((r) => r?.kind === "early_bonus");
     return c.json(
       {
         log: toLog(logRow),
         bonus: bonusRow ? toLog(bonusRow) : null,
+        earlyBonus: earlyRow ? toLog(earlyRow) : null,
         progress: plan.progressAfter,
         completed: plan.progressAfter >= goal.target,
       },
@@ -116,7 +118,7 @@ export const logsRoute = new Hono<AppEnv>()
       where: and(eq(logs.id, c.req.param("id")), eq(logs.userId, c.var.user.id)),
     });
     if (!log) throw notFound("Registro");
-    if (log.kind === "bonus") {
+    if (log.kind !== "progress") {
       throw new HttpError(400, "invalid_entry", "O bônus é estornado desfazendo o registro que concluiu a meta");
     }
     const { goal, cycle } = await findGoalWithCycle(db, c.var.user.id, log.goalId);
@@ -136,10 +138,13 @@ export const logsRoute = new Hono<AppEnv>()
       scoringError(err);
     }
 
-    const bonus = plan.revokeBonus
-      ? await db.query.logs.findFirst({ where: and(eq(logs.goalId, goal.id), eq(logs.kind, "bonus")) })
-      : undefined;
-    const lost = log.points + (bonus?.points ?? 0);
+    const revokedKinds = [
+      ...(plan.revokeBonus ? (["bonus"] as const) : []),
+      ...(plan.revokeEarlyBonus ? (["early_bonus"] as const) : []),
+    ];
+    const revokeWhere = and(eq(logs.goalId, goal.id), inArray(logs.kind, revokedKinds));
+    const revoked = revokedKinds.length > 0 ? await db.query.logs.findMany({ where: revokeWhere }) : [];
+    const lost = log.points + revoked.reduce((s, b) => s + b.points, 0);
     const { balance } = await loadPoints(db, c.var.user.id);
     if (balance - lost < 0) {
       throw conflict(
@@ -148,10 +153,10 @@ export const logsRoute = new Hono<AppEnv>()
     }
 
     const deleteLog = db.delete(logs).where(eq(logs.id, log.id));
-    if (plan.revokeBonus) {
-      await db.batch([deleteLog, db.delete(logs).where(and(eq(logs.goalId, goal.id), eq(logs.kind, "bonus")))]);
+    if (revokedKinds.length > 0) {
+      await db.batch([deleteLog, db.delete(logs).where(revokeWhere)]);
     } else {
       await deleteLog;
     }
-    return c.json({ revokedBonus: plan.revokeBonus, progress: plan.progressAfter });
+    return c.json({ revokedBonus: revokedKinds.length > 0, progress: plan.progressAfter });
   });

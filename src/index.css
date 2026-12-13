@@ -343,6 +343,12 @@ button.danger {
   align-items: center;
 }
 
+.deadline.urgent {
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
 .entry.done {
   border-color: color-mix(in srgb, var(--ok) 50%, transparent);
 }

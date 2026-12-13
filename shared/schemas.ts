@@ -28,16 +28,25 @@ export const groupCreateSchema = z.object({
 export const groupUpdateSchema = groupCreateSchema.omit({ cycleId: true }).extend({ sort: z.number().int() }).partial();
 
 export const goalModes = ["count", "position"] as const;
-export const goalCreateSchema = z.object({
+const goalFields = z.object({
   groupId: z.string().min(1),
   name,
   target: positiveInt(1_000_000),
   unit: z.string().trim().min(1, "Obrigatório").max(30),
   mode: z.enum(goalModes),
   pointsPerUnit: nonNegativeInt(100_000),
-  completionBonus: nonNegativeInt(1_000_000).default(0),
+  completionBonus: nonNegativeInt(1_000_000),
+  /** Prazo opcional: concluir antes dele credita `earlyBonus`. */
+  dueDate: isoDate.nullable(),
+  earlyBonus: nonNegativeInt(1_000_000),
 });
-export const goalUpdateSchema = goalCreateSchema.omit({ groupId: true }).extend({ sort: z.number().int() }).partial();
+export const goalCreateSchema = goalFields.extend({
+  completionBonus: goalFields.shape.completionBonus.default(0),
+  dueDate: goalFields.shape.dueDate.default(null),
+  earlyBonus: goalFields.shape.earlyBonus.default(0),
+});
+// Sem defaults: no Zod 4, `.partial()` mantém o `.default()` e um PATCH parcial zeraria os bônus.
+export const goalUpdateSchema = goalFields.omit({ groupId: true }).extend({ sort: z.number().int() }).partial();
 
 export const rewardCreateSchema = z.object({
   name,
@@ -94,6 +103,8 @@ export type Goal = {
   mode: GoalMode;
   pointsPerUnit: number;
   completionBonus: number;
+  dueDate: string | null;
+  earlyBonus: number;
   sort: number;
 };
 export type Group = { id: string; cycleId: string; name: string; weight: number; icon: string | null; sort: number };
@@ -104,14 +115,20 @@ export type LogEntry = {
   id: string;
   goalId: string;
   date: string;
-  kind: "progress" | "bonus";
+  kind: "progress" | "bonus" | "early_bonus";
   amount: number;
   position: number | null;
   points: number;
   note: string | null;
   createdAt: number;
 };
-export type LogCreated = { log: LogEntry; bonus: LogEntry | null; progress: number; completed: boolean };
+export type LogCreated = {
+  log: LogEntry;
+  bonus: LogEntry | null;
+  earlyBonus: LogEntry | null;
+  progress: number;
+  completed: boolean;
+};
 export type LogUndone = { revokedBonus: boolean; progress: number };
 export type Points = { earned: number; spent: number; balance: number };
 export type Redemption = {

@@ -113,7 +113,23 @@ describe("grupos e metas", () => {
       mode: "count",
       pointsPerUnit: 15,
     });
-    expect(ok.body).toMatchObject({ completionBonus: 0, sort: 0 });
+    expect(ok.body).toMatchObject({ completionBonus: 0, dueDate: null, earlyBonus: 0, sort: 0 });
+
+    const badDue = await ana.post("/api/goals", { ...ok.body, groupId: group.id, dueDate: "17/12/2026" });
+    expect(badDue.body).toMatchObject({ error: { fields: { dueDate: expect.any(String) } } });
+  });
+
+  it("edição parcial não apaga bônus nem prazo", async () => {
+    const ana = await loginClient("ana@example.com");
+    const group = await ana.makeGroup((await ana.makeCycle()).id);
+    const goal = await ana.makeGoal(group.id, { completionBonus: 30, dueDate: "2026-02-10", earlyBonus: 5 });
+    expect((await ana.patch(`/api/goals/${goal.id}`, { target: 40 })).body).toMatchObject({
+      target: 40,
+      completionBonus: 30,
+      dueDate: "2026-02-10",
+      earlyBonus: 5,
+    });
+    expect((await ana.patch(`/api/goals/${goal.id}`, { dueDate: null })).body).toMatchObject({ dueDate: null });
   });
 
   it("edita e apaga grupos e metas", async () => {
