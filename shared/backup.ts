@@ -74,10 +74,6 @@ export const backupSchema = z
       }),
     ),
   })
-  .refine((b) => b.cycles.filter((c) => c.status === "active").length <= 1, {
-    message: "O arquivo tem mais de um ciclo ativo",
-    path: ["cycles"],
-  })
   .refine(
     (b) => {
       const earned = b.cycles.flatMap((c) => c.groups.flatMap((g) => g.goals.flatMap((goal) => goal.logs)));

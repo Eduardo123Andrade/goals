@@ -36,20 +36,16 @@ describe("ciclos", () => {
     expect(await res.json()).toMatchObject({ error: { code: "invalid_json" } });
   });
 
-  it("permite só um ciclo ativo por vez", async () => {
+  it("permite vários ciclos ativos ao mesmo tempo", async () => {
     const ana = await loginClient("ana@example.com");
-    const q1 = await ana.makeCycle({ name: "Q1" });
-    const dup = await ana.post("/api/cycles", { name: "Q2", startDate: "2026-04-01", endDate: "2026-06-30" });
-    expect(dup.status).toBe(409);
-    expect(dup.body).toMatchObject({ error: { code: "conflict", message: expect.stringContaining("Q1") } });
+    const estudos = await ana.makeCycle({ name: "Estudos" });
+    const saude = await ana.makeCycle({ name: "Saúde" });
+    expect(saude).toMatchObject({ status: "active" });
 
-    expect((await ana.post(`/api/cycles/${q1.id}/close`)).body).toMatchObject({ status: "closed" });
-    const q2 = await ana.makeCycle({ name: "Q2" });
-
-    const reopen = await ana.post(`/api/cycles/${q1.id}/reopen`);
-    expect(reopen.status).toBe(409);
-    await ana.post(`/api/cycles/${q2.id}/close`);
-    expect((await ana.post(`/api/cycles/${q1.id}/reopen`)).body).toMatchObject({ status: "active" });
+    expect((await ana.post(`/api/cycles/${estudos.id}/close`)).body).toMatchObject({ status: "closed" });
+    expect((await ana.post(`/api/cycles/${estudos.id}/reopen`)).body).toMatchObject({ status: "active" });
+    const all = (await ana.get<{ status: string }[]>("/api/cycles")).body;
+    expect(all.filter((c) => c.status === "active")).toHaveLength(2);
   });
 
   it("edita parcialmente e valida a data final contra a inicial salva", async () => {

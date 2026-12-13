@@ -48,7 +48,7 @@ Regras:
 - Meta de **posição**: a posição precisa avançar e não pode passar do alvo; só o registro mais recente pode ser desfeito (desfazer um do meio bagunçaria as posições seguintes). Não é possível trocar o tipo de uma meta que já tem registros.
 - Registros só em ciclo **ativo** e com data dentro do período do ciclo.
 - O bônus fica numa linha própria (`kind = 'bonus'`) com índice único por meta, então o banco impede bônus duplicado mesmo em requisições simultâneas.
-- **Um ciclo ativo por vez** por usuário: criar/reabrir outro com um ativo responde 409.
+- **Vários ciclos ativos** por usuário (ex.: "Estudos" e "Saúde" em paralelo); o saldo de pontos é um só para todos. (Até a fase 7 era um ciclo ativo por vez.)
 
 ## Backend
 
@@ -101,7 +101,7 @@ Ver seção **Testes** abaixo.
 ## Telas (v1)
 
 1. **Painel**: progresso geral do ciclo, barras por grupo e por meta, gráfico de evolução diária, ritmo necessário ("faltam X/dia até a data final"), saldo de pontos.
-2. **Registrar**: lista das metas do ciclo ativo com botões rápidos (+1, +5, valor livre / página atual), data editável (padrão: hoje), histórico do dia com desfazer.
+2. **Registrar**: lista das metas de todos os ciclos ativos (uma seção por ciclo) com botões rápidos (+1, +5, valor livre / página atual), data editável (padrão: hoje), histórico do dia com desfazer.
 3. **Loja**: recompensas com custo, botão de resgatar, histórico de resgates.
 4. **Metas e ciclos**: criar/editar ciclo (nome, datas), grupos (peso, ícone), metas (alvo, unidade, modo, pontos); encerrar ciclo e iniciar outro.
 5. **Conta**: entrar com Google, sair.

@@ -1,10 +1,10 @@
-import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { cycleCreateSchema, cycleUpdateSchema } from "../../shared/schemas";
 import type { AppEnv } from "../app";
 import { type Db, getDb } from "../db/client";
 import { cycles, goals, groups } from "../db/schema";
-import { conflict, ensureNotEmpty, HttpError, notFound, parseBody } from "../lib/http";
+import { ensureNotEmpty, HttpError, notFound, parseBody } from "../lib/http";
 import { toCycle, toGoal, toGroup } from "../lib/serialize";
 import { requireAuth } from "../middleware/auth";
 import { loadGoalStates } from "../services/goal-state";
@@ -13,13 +13,6 @@ export async function findOwnCycle(db: Db, userId: string, id: string) {
   const row = await db.query.cycles.findFirst({ where: and(eq(cycles.id, id), eq(cycles.userId, userId)) });
   if (!row) throw notFound("Ciclo");
   return row;
-}
-
-async function assertNoOtherActive(db: Db, userId: string, exceptId?: string) {
-  const active = await db.query.cycles.findFirst({
-    where: and(eq(cycles.userId, userId), eq(cycles.status, "active"), exceptId ? ne(cycles.id, exceptId) : undefined),
-  });
-  if (active) throw conflict(`Já existe um ciclo ativo ("${active.name}"). Encerre-o antes.`);
 }
 
 export const cyclesRoute = new Hono<AppEnv>()
@@ -35,7 +28,6 @@ export const cyclesRoute = new Hono<AppEnv>()
   .post("/", async (c) => {
     const data = await parseBody(c, cycleCreateSchema);
     const db = getDb(c.env.DB);
-    await assertNoOtherActive(db, c.var.user.id);
     const [row] = await db
       .insert(cycles)
       .values({ ...data, userId: c.var.user.id })
@@ -101,7 +93,6 @@ export const cyclesRoute = new Hono<AppEnv>()
   .post("/:id/reopen", async (c) => {
     const db = getDb(c.env.DB);
     const current = await findOwnCycle(db, c.var.user.id, c.req.param("id"));
-    await assertNoOtherActive(db, c.var.user.id, current.id);
     const [row] = await db.update(cycles).set({ status: "active" }).where(eq(cycles.id, current.id)).returning();
     if (!row) throw notFound("Ciclo");
     return c.json(toCycle(row));

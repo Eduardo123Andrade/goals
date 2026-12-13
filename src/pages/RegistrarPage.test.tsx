@@ -56,7 +56,7 @@ describe("RegistrarPage", () => {
     renderPage(<RegistrarPage />);
 
     expect(await screen.findByLabelText("Data")).toHaveValue("2027-01-15");
-    const aulas = screen.getByRole("article", { name: "Aulas" });
+    const aulas = await screen.findByRole("article", { name: "Aulas" });
     await user.click(within(aulas).getByRole("button", { name: "+1" }));
 
     expect(await screen.findByText("Aulas: +15 pontos.")).toBeInTheDocument();
@@ -117,6 +117,40 @@ describe("RegistrarPage", () => {
     await user.click(within(aulas).getByRole("button", { name: "Registrar" }));
     await within(aulas).findByText("Concluída");
     expect(within(aulas).queryByText(/Prazo/)).not.toBeInTheDocument();
+  });
+
+  it("vários ciclos ativos: uma seção por ciclo com a mesma data", async () => {
+    seed();
+    db.cycles.push({ id: "c-2", name: "Saúde", startDate: "2027-01-10", endDate: "2027-01-31", status: "active" });
+    db.groups.push({ id: "g-2", cycleId: "c-2", name: "Exercício", weight: 10, icon: null, sort: 0 });
+    db.goals.push({
+      id: "corda",
+      groupId: "g-2",
+      name: "Pular corda",
+      target: 12,
+      unit: "treinos",
+      mode: "count",
+      pointsPerUnit: 20,
+      completionBonus: 0,
+      dueDate: null,
+      earlyBonus: 0,
+      sort: 0,
+    });
+    const user = userEvent.setup();
+    renderPage(<RegistrarPage />);
+
+    const saude = await screen.findByRole("region", { name: "Saúde" });
+    expect(screen.getByRole("heading", { name: "Q1", level: 2 })).toBeInTheDocument();
+    const corda = await within(saude).findByRole("article", { name: "Pular corda" });
+    await user.click(within(corda).getByRole("button", { name: "+1" }));
+    expect(await screen.findByText("Pular corda: +20 pontos.")).toBeInTheDocument();
+    expect(db.logs).toMatchObject([{ goalId: "corda", date: "2027-01-15" }]);
+
+    // Data fora do ciclo Saúde: a seção avisa e esconde as metas; Q1 continua registrável.
+    fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2027-02-10" } });
+    expect(await within(saude).findByText(/Fora do período deste ciclo/)).toBeInTheDocument();
+    expect(within(saude).queryByRole("article")).not.toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "Aulas" })).toBeInTheDocument();
   });
 
   it("meta de posição envia a página atual e mostra erro da API", async () => {

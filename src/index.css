@@ -320,8 +320,20 @@ button.danger {
   color: var(--ok);
 }
 
-.entry-group h2 {
+.entry-group h2,
+.entry-group h3 {
   font-size: 1.1rem;
+}
+
+.cycle-section + .cycle-section {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.cycle-title {
+  font-size: 1.3rem;
+  margin-bottom: 0;
 }
 
 .entry-grid {

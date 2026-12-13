@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
@@ -46,7 +46,7 @@ describe("MetasPage", () => {
     expect(db.cycles).toHaveLength(0);
   });
 
-  it("mostra o erro da API quando já existe ciclo ativo", async () => {
+  it("cria outro ciclo mesmo com um já ativo", async () => {
     db.cycles.push({ id: "c-x", name: "Atual", startDate: "2027-01-01", endDate: "2027-02-01", status: "active" });
     const user = userEvent.setup();
     renderMetas();
@@ -59,7 +59,7 @@ describe("MetasPage", () => {
     await user.type(screen.getByLabelText("Fim"), "2027-04-01");
     await user.click(screen.getByRole("button", { name: "Criar ciclo" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent('Já existe um ciclo ativo ("Atual")');
+    await waitFor(() => expect(db.cycles.filter((c) => c.status === "active")).toHaveLength(2));
   });
 });
 

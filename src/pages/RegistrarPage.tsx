@@ -1,17 +1,18 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { Link } from "react-router";
-import type { CycleTree, GoalWithProgress, LogEntry } from "../../shared/schemas";
+import type { Cycle, CycleTree, GoalWithProgress, LogEntry } from "../../shared/schemas";
 import { ProgressBar } from "../components/ProgressBar";
 import { errorMessage } from "../lib/api";
 import { clampDate, daysBetween, todayLocal } from "../lib/date";
 import { formatDate, formatNumber, formatShortDate } from "../lib/format";
-import { useActiveCycle, useCreateLog, useCycleTree, useLogs, useUndoLog } from "../lib/queries";
+import { useCreateLog, useCycles, useCycleTree, useLogs, useUndoLog } from "../lib/queries";
 
 export function RegistrarPage() {
-  const active = useActiveCycle();
-  if (active.isPending) return <p>Carregando…</p>;
-  if (active.isError) return <p role="alert">{errorMessage(active.error)}</p>;
-  if (!active.data) {
+  const cycles = useCycles();
+  if (cycles.isPending) return <p>Carregando…</p>;
+  if (cycles.isError) return <p role="alert">{errorMessage(cycles.error)}</p>;
+  const active = cycles.data.filter((c) => c.status === "active");
+  if (active.length === 0) {
     return (
       <section>
         <h1>Registrar</h1>
@@ -21,20 +22,23 @@ export function RegistrarPage() {
       </section>
     );
   }
-  return <Registrar cycleId={active.data.id} />;
+  return <Registrar cycles={active} />;
 }
 
-function Registrar({ cycleId }: { cycleId: string }) {
-  const tree = useCycleTree(cycleId);
+/** Uma data para todos os ciclos ativos; cada ciclo aparece numa seção própria. */
+function Registrar({ cycles }: { cycles: Cycle[] }) {
   const [date, setDate] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  if (tree.isPending) return <p>Carregando…</p>;
-  if (tree.isError) return <p role="alert">{errorMessage(tree.error)}</p>;
-
-  const cycle = tree.data;
-  const selected = date ?? clampDate(todayLocal(), cycle.startDate, cycle.endDate);
-  const goals = cycle.groups.flatMap((g) => g.goals);
+  // Datas YYYY-MM-DD ordenam como texto: período que cobre todos os ciclos ativos.
+  const min = cycles.map((c) => c.startDate).sort()[0] ?? "";
+  const max =
+    cycles
+      .map((c) => c.endDate)
+      .sort()
+      .at(-1) ?? "";
+  const selected = date ?? clampDate(todayLocal(), min, max);
+  const multiple = cycles.length > 1;
 
   return (
     <section>
@@ -45,8 +49,8 @@ function Registrar({ cycleId }: { cycleId: string }) {
           <input
             type="date"
             value={selected}
-            min={cycle.startDate}
-            max={cycle.endDate}
+            min={min}
+            max={max}
             onChange={(e) => e.target.value && setDate(e.target.value)}
           />
         </label>
@@ -56,29 +60,72 @@ function Registrar({ cycleId }: { cycleId: string }) {
         {feedback}
       </p>
 
+      {cycles.map((c) => (
+        <CycleEntries key={c.id} cycleId={c.id} date={selected} showTitle={multiple} onFeedback={setFeedback} />
+      ))}
+    </section>
+  );
+}
+
+function CycleEntries({
+  cycleId,
+  date,
+  showTitle,
+  onFeedback,
+}: {
+  cycleId: string;
+  date: string;
+  showTitle: boolean;
+  onFeedback: (msg: string) => void;
+}) {
+  const tree = useCycleTree(cycleId);
+  const titleId = useId();
+  if (tree.isPending) return <p>Carregando…</p>;
+  if (tree.isError) return <p role="alert">{errorMessage(tree.error)}</p>;
+
+  const cycle = tree.data;
+  const goals = cycle.groups.flatMap((g) => g.goals);
+  const inRange = date >= cycle.startDate && date <= cycle.endDate;
+  const H = showTitle ? "h3" : "h2";
+
+  return (
+    <section className="cycle-section" aria-labelledby={showTitle ? titleId : undefined}>
+      {showTitle && (
+        <h2 id={titleId} className="cycle-title">
+          {cycle.name}
+        </h2>
+      )}
+
       {goals.length === 0 && (
         <p>
           Este ciclo ainda não tem metas. <Link to={`/metas/${cycle.id}`}>Cadastre as metas</Link>.
         </p>
       )}
 
-      {cycle.groups
-        .filter((g) => g.goals.length > 0)
-        .map((g) => (
-          <div key={g.id} className="entry-group">
-            <h2>
-              {g.icon && <span aria-hidden>{g.icon} </span>}
-              {g.name}
-            </h2>
-            <div className="entry-grid">
-              {g.goals.map((goal) => (
-                <GoalEntry key={goal.id} goal={goal} date={selected} onFeedback={setFeedback} />
-              ))}
-            </div>
-          </div>
-        ))}
+      {!inRange && goals.length > 0 && (
+        <p className="muted">
+          Fora do período deste ciclo ({formatDate(cycle.startDate)} – {formatDate(cycle.endDate)}).
+        </p>
+      )}
 
-      <DayLogs cycle={cycle} date={selected} onFeedback={setFeedback} />
+      {inRange &&
+        cycle.groups
+          .filter((g) => g.goals.length > 0)
+          .map((g) => (
+            <div key={g.id} className="entry-group">
+              <H>
+                {g.icon && <span aria-hidden>{g.icon} </span>}
+                {g.name}
+              </H>
+              <div className="entry-grid">
+                {g.goals.map((goal) => (
+                  <GoalEntry key={goal.id} goal={goal} date={date} onFeedback={onFeedback} />
+                ))}
+              </div>
+            </div>
+          ))}
+
+      {inRange && <DayLogs cycle={cycle} date={date} heading={H} onFeedback={onFeedback} />}
     </section>
   );
 }
@@ -188,7 +235,17 @@ function Deadline({ goal, date }: { goal: GoalWithProgress; date: string }) {
   return <div className={`deadline${urgent ? " urgent" : " muted"}`}>{text}</div>;
 }
 
-function DayLogs({ cycle, date, onFeedback }: { cycle: CycleTree; date: string; onFeedback: (m: string) => void }) {
+function DayLogs({
+  cycle,
+  date,
+  heading: H,
+  onFeedback,
+}: {
+  cycle: CycleTree;
+  date: string;
+  heading: "h2" | "h3";
+  onFeedback: (m: string) => void;
+}) {
   const logs = useLogs(cycle.id, date);
   const undo = useUndoLog();
   const goalsById = new Map(cycle.groups.flatMap((g) => g.goals).map((goal) => [goal.id, goal]));
@@ -212,7 +269,7 @@ function DayLogs({ cycle, date, onFeedback }: { cycle: CycleTree; date: string; 
 
   return (
     <div className="day-logs">
-      <h2>Registros de {formatDate(date)}</h2>
+      <H>Registros de {formatDate(date)}</H>
       {undo.isError && (
         <p role="alert" className="form-error">
           {errorMessage(undo.error)}
