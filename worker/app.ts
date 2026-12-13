@@ -5,7 +5,9 @@ import { cyclesRoute } from "./routes/cycles";
 import { goalsRoute } from "./routes/goals";
 import { groupsRoute } from "./routes/groups";
 import { health } from "./routes/health";
+import { logsRoute } from "./routes/logs";
 import { me } from "./routes/me";
+import { pointsRoute } from "./routes/points";
 import { rewardsRoute } from "./routes/rewards";
 import { testLogin } from "./routes/test-login";
 
@@ -46,6 +48,8 @@ export function createApp() {
   app.route("/groups", groupsRoute);
   app.route("/goals", goalsRoute);
   app.route("/rewards", rewardsRoute);
+  app.route("/logs", logsRoute);
+  app.route("/points", pointsRoute);
 
   app.use("/test/*", async (c, next) => {
     if (c.env.ENVIRONMENT !== "test") return c.notFound();

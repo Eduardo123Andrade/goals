@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 const timestamps = {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().default(sql`(unixepoch('subsec') * 1000)`),
@@ -146,4 +146,32 @@ export const rewards = sqliteTable(
     ...timestamps,
   },
   (t) => [index("rewards_user_idx").on(t.userId)],
+);
+
+/**
+ * Registros de progresso. `kind = "bonus"` é o crédito do bônus de conclusão
+ * (amount 0). `points` é gravado no momento do registro.
+ */
+export const logs = sqliteTable(
+  "logs",
+  {
+    id: id(),
+    userId: owner(),
+    goalId: text("goal_id")
+      .notNull()
+      .references(() => goals.id, { onDelete: "cascade" }),
+    date: text("date").notNull(), // YYYY-MM-DD (data local do usuário)
+    kind: text("kind", { enum: ["progress", "bonus"] }).notNull(),
+    amount: integer("amount").notNull(),
+    position: integer("position"),
+    points: integer("points").notNull(),
+    note: text("note"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().default(sql`(unixepoch('subsec') * 1000)`),
+  },
+  (t) => [
+    index("logs_goal_idx").on(t.goalId),
+    index("logs_user_date_idx").on(t.userId, t.date),
+    // Garante no banco que o bônus de uma meta existe no máximo uma vez.
+    uniqueIndex("logs_one_bonus_per_goal").on(t.goalId).where(sql`kind = 'bonus'`),
+  ],
 );

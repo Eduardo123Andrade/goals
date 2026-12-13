@@ -1,5 +1,5 @@
-import type { Cycle, Goal, Group, Reward } from "../../shared/schemas";
-import type { cycles, goals, groups, rewards } from "../db/schema";
+import type { Cycle, Goal, Group, LogEntry, Reward } from "../../shared/schemas";
+import type { cycles, goals, groups, logs, rewards } from "../db/schema";
 
 type Row<T extends { $inferSelect: unknown }> = T["$inferSelect"];
 
@@ -38,4 +38,16 @@ export const toReward = (r: Row<typeof rewards>): Reward => ({
   cost: r.cost,
   icon: r.icon,
   active: r.active,
+});
+
+export const toLog = (r: Row<typeof logs>): LogEntry => ({
+  id: r.id,
+  goalId: r.goalId,
+  date: r.date,
+  kind: r.kind,
+  amount: r.amount,
+  position: r.position,
+  points: r.points,
+  note: r.note,
+  createdAt: r.createdAt.getTime(),
 });

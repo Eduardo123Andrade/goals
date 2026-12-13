@@ -7,6 +7,7 @@ import { cycles, goals, groups } from "../db/schema";
 import { conflict, ensureNotEmpty, HttpError, notFound, parseBody } from "../lib/http";
 import { toCycle, toGoal, toGroup } from "../lib/serialize";
 import { requireAuth } from "../middleware/auth";
+import { loadGoalStates } from "../services/goal-state";
 
 export async function findOwnCycle(db: Db, userId: string, id: string) {
   const row = await db.query.cycles.findFirst({ where: and(eq(cycles.id, id), eq(cycles.userId, userId)) });
@@ -58,11 +59,20 @@ export const cyclesRoute = new Hono<AppEnv>()
           orderBy: [asc(goals.sort), asc(goals.createdAt)],
         })
       : [];
+    const states = await loadGoalStates(
+      db,
+      goalRows.map((g) => g.id),
+    );
     return c.json({
       ...toCycle(cycle),
       groups: groupRows.map((g) => ({
         ...toGroup(g),
-        goals: goalRows.filter((goal) => goal.groupId === g.id).map(toGoal),
+        goals: goalRows
+          .filter((goal) => goal.groupId === g.id)
+          .map((goal) => {
+            const progress = states.get(goal.id)?.progress ?? 0;
+            return { ...toGoal(goal), progress, completed: progress >= goal.target };
+          }),
       })),
     });
   })

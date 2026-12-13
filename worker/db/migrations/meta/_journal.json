@@ -15,6 +15,13 @@
       "when": 1796835867450,
       "tag": "0001_dominio",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796836339391,
+      "tag": "0002_registros",
+      "breakpoints": true
     }
   ]
 }

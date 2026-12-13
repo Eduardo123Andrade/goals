@@ -45,6 +45,9 @@ Regras:
 - **Saldo** = soma de `points_awarded` (+ bônus) − soma de `cost_snapshot` dos resgates. Não é permitido resgatar com saldo insuficiente.
 - **Progresso geral** do ciclo = média dos grupos ponderada por `weight`; progresso do grupo = média das metas.
 - Toda consulta é filtrada por `user_id` da sessão (as tabelas de domínio guardam `user_id` direto, sem depender de joins para checar dono).
+- Meta de **posição**: a posição precisa avançar e não pode passar do alvo; só o registro mais recente pode ser desfeito (desfazer um do meio bagunçaria as posições seguintes). Não é possível trocar o tipo de uma meta que já tem registros.
+- Registros só em ciclo **ativo** e com data dentro do período do ciclo.
+- O bônus fica numa linha própria (`kind = 'bonus'`) com índice único por meta, então o banco impede bônus duplicado mesmo em requisições simultâneas.
 - **Um ciclo ativo por vez** por usuário: criar/reabrir outro com um ativo responde 409.
 
 ## Backend

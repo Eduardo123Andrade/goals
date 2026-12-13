@@ -4,9 +4,10 @@ import { goalCreateSchema, goalUpdateSchema } from "../../shared/schemas";
 import type { AppEnv } from "../app";
 import { type Db, getDb } from "../db/client";
 import { goals } from "../db/schema";
-import { ensureNotEmpty, notFound, parseBody } from "../lib/http";
+import { conflict, ensureNotEmpty, notFound, parseBody } from "../lib/http";
 import { toGoal } from "../lib/serialize";
 import { requireAuth } from "../middleware/auth";
+import { hasLogs } from "../services/goal-state";
 import { findOwnGroup } from "./groups";
 
 export async function findOwnGoal(db: Db, userId: string, id: string) {
@@ -37,6 +38,9 @@ export const goalsRoute = new Hono<AppEnv>()
     ensureNotEmpty(data);
     const db = getDb(c.env.DB);
     const current = await findOwnGoal(db, c.var.user.id, c.req.param("id"));
+    if (data.mode && data.mode !== current.mode && (await hasLogs(db, current.id))) {
+      throw conflict("Não dá para mudar o tipo de registro de uma meta que já tem registros");
+    }
     const [row] = await db.update(goals).set(data).where(eq(goals.id, current.id)).returning();
     if (!row) throw notFound("Meta");
     return c.json(toGoal(row));
