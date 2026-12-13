@@ -1,0 +1,147 @@
+import { z } from "zod";
+
+// Validações compartilhadas entre a API (worker/) e o front (src/).
+
+const isoDate = z.iso.date({ error: "Data inválida (use AAAA-MM-DD)" });
+const name = z.string().trim().min(1, "Obrigatório").max(120, "Máximo de 120 caracteres");
+const icon = z.string().trim().max(16).nullish();
+const positiveInt = (max: number) =>
+  z.number({ error: "Número inválido" }).int("Use um número inteiro").min(1, "Mínimo 1").max(max);
+const nonNegativeInt = (max: number) =>
+  z.number({ error: "Número inválido" }).int("Use um número inteiro").min(0, "Não pode ser negativo").max(max);
+
+const cycleFields = z.object({ name, startDate: isoDate, endDate: isoDate });
+
+const endAfterStart = (v: { startDate?: string; endDate?: string }) =>
+  !v.startDate || !v.endDate || v.endDate >= v.startDate;
+const endAfterStartIssue = { message: "A data final deve ser igual ou posterior à inicial", path: ["endDate"] };
+
+export const cycleCreateSchema = cycleFields.refine(endAfterStart, endAfterStartIssue);
+export const cycleUpdateSchema = cycleFields.partial().refine(endAfterStart, endAfterStartIssue);
+
+export const groupCreateSchema = z.object({
+  cycleId: z.string().min(1),
+  name,
+  weight: nonNegativeInt(1000),
+  icon,
+});
+export const groupUpdateSchema = groupCreateSchema.omit({ cycleId: true }).extend({ sort: z.number().int() }).partial();
+
+export const goalModes = ["count", "position"] as const;
+const goalFields = z.object({
+  groupId: z.string().min(1),
+  name,
+  target: positiveInt(1_000_000),
+  unit: z.string().trim().min(1, "Obrigatório").max(30),
+  mode: z.enum(goalModes),
+  pointsPerUnit: nonNegativeInt(100_000),
+  completionBonus: nonNegativeInt(1_000_000),
+  /** Prazo opcional: concluir antes dele credita `earlyBonus`. */
+  dueDate: isoDate.nullable(),
+  earlyBonus: nonNegativeInt(1_000_000),
+});
+export const goalCreateSchema = goalFields.extend({
+  completionBonus: goalFields.shape.completionBonus.default(0),
+  dueDate: goalFields.shape.dueDate.default(null),
+  earlyBonus: goalFields.shape.earlyBonus.default(0),
+});
+// Sem defaults: no Zod 4, `.partial()` mantém o `.default()` e um PATCH parcial zeraria os bônus.
+export const goalUpdateSchema = goalFields.omit({ groupId: true }).extend({ sort: z.number().int() }).partial();
+
+export const rewardCreateSchema = z.object({
+  name,
+  cost: positiveInt(10_000_000),
+  icon,
+  active: z.boolean().default(true),
+});
+export const rewardUpdateSchema = rewardCreateSchema.partial();
+
+export const logCreateSchema = z
+  .object({
+    goalId: z.string().min(1),
+    date: isoDate,
+    amount: z
+      .number({ error: "Número inválido" })
+      .int("Use um número inteiro")
+      .min(1, "Mínimo 1")
+      .max(100_000)
+      .optional(),
+    position: nonNegativeInt(1_000_000).optional(),
+    note: z.string().trim().max(500).optional(),
+  })
+  .refine((v) => (v.amount === undefined) !== (v.position === undefined), {
+    message: "Informe a quantidade ou a posição",
+    path: ["amount"],
+  });
+
+export type LogCreate = z.input<typeof logCreateSchema>;
+export type CycleCreate = z.infer<typeof cycleCreateSchema>;
+export type CycleUpdate = z.infer<typeof cycleUpdateSchema>;
+export type GroupCreate = z.infer<typeof groupCreateSchema>;
+export type GroupUpdate = z.infer<typeof groupUpdateSchema>;
+export type GoalCreate = z.input<typeof goalCreateSchema>;
+export type GoalUpdate = z.infer<typeof goalUpdateSchema>;
+export type GoalMode = (typeof goalModes)[number];
+export type RewardCreate = z.input<typeof rewardCreateSchema>;
+export type RewardUpdate = z.infer<typeof rewardUpdateSchema>;
+
+// ---------- Formas de resposta da API ----------
+
+export type Cycle = {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  status: "active" | "closed";
+};
+export type Goal = {
+  id: string;
+  groupId: string;
+  name: string;
+  target: number;
+  unit: string;
+  mode: GoalMode;
+  pointsPerUnit: number;
+  completionBonus: number;
+  dueDate: string | null;
+  earlyBonus: number;
+  sort: number;
+};
+export type Group = { id: string; cycleId: string; name: string; weight: number; icon: string | null; sort: number };
+export type GoalWithProgress = Goal & { progress: number; completed: boolean };
+export type GroupWithGoals = Group & { goals: GoalWithProgress[] };
+export type CycleTree = Cycle & { groups: GroupWithGoals[] };
+export type LogEntry = {
+  id: string;
+  goalId: string;
+  date: string;
+  kind: "progress" | "bonus" | "early_bonus";
+  amount: number;
+  position: number | null;
+  points: number;
+  note: string | null;
+  createdAt: number;
+};
+export type LogCreated = {
+  log: LogEntry;
+  bonus: LogEntry | null;
+  earlyBonus: LogEntry | null;
+  progress: number;
+  completed: boolean;
+};
+export type LogUndone = { revokedBonus: boolean; progress: number };
+export type Points = { earned: number; spent: number; balance: number };
+export type Redemption = {
+  id: string;
+  rewardId: string | null;
+  name: string;
+  icon: string | null;
+  cost: number;
+  createdAt: number;
+};
+export const redemptionCreateSchema = z.object({ rewardId: z.string().min(1) });
+export type Reward = { id: string; name: string; cost: number; icon: string | null; active: boolean };
+
+export type ApiErrorBody = {
+  error: { code: string; message: string; fields?: Record<string, string> };
+};

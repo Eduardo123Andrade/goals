@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "goals",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    "ENVIRONMENT": "development"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "goals-db",
+      // Em dev o D1 é local (.wrangler/); o id real só é necessário no deploy.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "worker/db/migrations"
+    }
+  ],
+  "observability": { "enabled": true }
+}
