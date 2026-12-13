@@ -544,3 +544,69 @@ button.danger {
     grid-row: 2;
   }
 }
+
+/* ---------- Fase 5: loja ---------- */
+
+.balance {
+  margin-top: 0.5rem;
+}
+
+.reward-row {
+  align-items: flex-start;
+}
+
+.reward-info {
+  display: grid;
+  gap: 0.35rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.reward-info .progress {
+  max-width: 280px;
+}
+
+.confirm.primary summary {
+  color: white;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.menu {
+  position: relative;
+}
+
+.menu summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.menu-items {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.25rem);
+  z-index: 2;
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: Canvas;
+  min-width: 9rem;
+}
+
+.menu-items .confirm[open] > button {
+  position: static;
+  margin-top: 0.25rem;
+}
+
+.history {
+  margin-top: 2rem;
+}

@@ -9,6 +9,7 @@ import { health } from "./routes/health";
 import { logsRoute } from "./routes/logs";
 import { me } from "./routes/me";
 import { pointsRoute } from "./routes/points";
+import { redemptionsRoute } from "./routes/redemptions";
 import { rewardsRoute } from "./routes/rewards";
 import { testLogin } from "./routes/test-login";
 
@@ -52,6 +53,7 @@ export function createApp() {
   app.route("/logs", logsRoute);
   app.route("/points", pointsRoute);
   app.route("/dashboard", dashboardRoute);
+  app.route("/redemptions", redemptionsRoute);
 
   app.use("/test/*", async (c, next) => {
     if (c.env.ENVIRONMENT !== "test") return c.notFound();

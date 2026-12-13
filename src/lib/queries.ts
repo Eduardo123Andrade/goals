@@ -16,6 +16,7 @@ import type {
   LogEntry,
   LogUndone,
   Points,
+  Redemption,
   Reward,
   RewardCreate,
   RewardUpdate,
@@ -36,6 +37,7 @@ export const keys = {
   rewards: ["rewards"] as const,
   logs: (cycleId: string, date?: string) => ["logs", cycleId, date ?? "all"] as const,
   allLogs: ["logs"] as const,
+  redemptions: ["redemptions"] as const,
   points: ["points"] as const,
   dashboard: (cycleId: string, today: string) => ["cycles", cycleId, "dashboard", today] as const,
 };
@@ -119,3 +121,24 @@ export const useDashboard = (cycleId: string, today: string) =>
     queryKey: keys.dashboard(cycleId, today),
     queryFn: () => api.get<DashboardResponse>(`/dashboard/${cycleId}?today=${today}`),
   });
+
+export const useRedemptions = () =>
+  useQuery({ queryKey: keys.redemptions, queryFn: () => api.get<Redemption[]>("/redemptions") });
+
+/** Resgatar/desfazer muda saldo, histórico e o painel (que mostra o saldo). */
+function useRedemptionMutation<V, R>(fn: (v: V) => Promise<R>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: keys.redemptions }),
+        qc.invalidateQueries({ queryKey: keys.points }),
+        qc.invalidateQueries({ queryKey: keys.cycles }),
+      ]),
+  });
+}
+
+export const useRedeem = () =>
+  useRedemptionMutation((rewardId: string) => api.post<Redemption>("/redemptions", { rewardId }));
+export const useUndoRedemption = () => useRedemptionMutation((id: string) => api.del(`/redemptions/${id}`));

@@ -10,6 +10,7 @@ import { requireAuth } from "../middleware/auth";
 import { loadGoalState } from "../services/goal-state";
 import { planEntry, planUndo, ScoringError } from "../services/scoring";
 import { findOwnCycle } from "./cycles";
+import { loadPoints } from "./points";
 
 /** Meta do usuário junto com o ciclo a que pertence. */
 async function findGoalWithCycle(db: Db, userId: string, goalId: string) {
@@ -133,6 +134,17 @@ export const logsRoute = new Hono<AppEnv>()
       plan = planUndo(goal, state, { amount: log.amount, isLatest: latest?.id === log.id });
     } catch (err) {
       scoringError(err);
+    }
+
+    const bonus = plan.revokeBonus
+      ? await db.query.logs.findFirst({ where: and(eq(logs.goalId, goal.id), eq(logs.kind, "bonus")) })
+      : undefined;
+    const lost = log.points + (bonus?.points ?? 0);
+    const { balance } = await loadPoints(db, c.var.user.id);
+    if (balance - lost < 0) {
+      throw conflict(
+        `Não dá para desfazer: ${lost} pontos sairiam do saldo, mas parte já foi gasta na loja (saldo atual ${balance}). Desfaça um resgate antes.`,
+      );
     }
 
     const deleteLog = db.delete(logs).where(eq(logs.id, log.id));

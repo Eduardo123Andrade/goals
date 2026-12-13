@@ -1,6 +1,6 @@
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
-import type { Cycle, Goal, Group, LogEntry, Reward } from "../shared/schemas";
+import type { Cycle, Goal, Group, LogEntry, Redemption, Reward } from "../shared/schemas";
 
 /** Backend em memória para testes de tela; imita as regras principais da API. */
 export function createFakeDb() {
@@ -10,6 +10,9 @@ export function createFakeDb() {
     goals: [] as Goal[],
     rewards: [] as Reward[],
     logs: [] as LogEntry[],
+    redemptions: [] as Redemption[],
+    /** Pontos extras (atalho para testes da loja). */
+    bonusPoints: 0,
   };
 }
 
@@ -19,6 +22,11 @@ let seq = 0;
 const nextId = (p: string) => `${p}-${++seq}`;
 const progressOf = (goalId: string) =>
   db.logs.filter((l) => l.goalId === goalId && l.kind === "progress").reduce((s, l) => s + l.amount, 0);
+function points() {
+  const earned = db.logs.reduce((s, l) => s + l.points, 0) + db.bonusPoints;
+  const spent = db.redemptions.reduce((s, r) => s + r.cost, 0);
+  return { earned, spent, balance: earned - spent };
+}
 const badRequest = (message: string) =>
   HttpResponse.json({ error: { code: "invalid_entry", message } }, { status: 400 });
 const notFound = () => HttpResponse.json({ error: { code: "not_found", message: "Não encontrado" } }, { status: 404 });
@@ -69,9 +77,32 @@ export const handlers = [
     db.goals.push(goal);
     return HttpResponse.json(goal, { status: 201 });
   }),
-  http.get("/api/points", () => {
-    const earned = db.logs.reduce((s, l) => s + l.points, 0);
-    return HttpResponse.json({ earned, spent: 0, balance: earned });
+  http.get("/api/points", () => HttpResponse.json(points())),
+  http.get("/api/redemptions", () => HttpResponse.json(db.redemptions.toReversed())),
+  http.post("/api/redemptions", async ({ request }) => {
+    const { rewardId } = (await request.json()) as { rewardId: string };
+    const reward = db.rewards.find((r) => r.id === rewardId);
+    if (!reward) return notFound();
+    if (points().balance < reward.cost) {
+      return HttpResponse.json(
+        { error: { code: "conflict", message: "Saldo insuficiente para esta recompensa" } },
+        { status: 409 },
+      );
+    }
+    const red: Redemption = {
+      id: nextId("red"),
+      rewardId,
+      name: reward.name,
+      icon: reward.icon,
+      cost: reward.cost,
+      createdAt: Date.now(),
+    };
+    db.redemptions.push(red);
+    return HttpResponse.json(red, { status: 201 });
+  }),
+  http.delete("/api/redemptions/:id", ({ params }) => {
+    db.redemptions = db.redemptions.filter((r) => r.id !== params.id);
+    return new HttpResponse(null, { status: 204 });
   }),
   http.get("/api/logs", ({ request }) => {
     const date = new URL(request.url).searchParams.get("date");

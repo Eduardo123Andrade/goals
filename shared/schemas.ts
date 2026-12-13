@@ -114,6 +114,15 @@ export type LogEntry = {
 export type LogCreated = { log: LogEntry; bonus: LogEntry | null; progress: number; completed: boolean };
 export type LogUndone = { revokedBonus: boolean; progress: number };
 export type Points = { earned: number; spent: number; balance: number };
+export type Redemption = {
+  id: string;
+  rewardId: string | null;
+  name: string;
+  icon: string | null;
+  cost: number;
+  createdAt: number;
+};
+export const redemptionCreateSchema = z.object({ rewardId: z.string().min(1) });
 export type Reward = { id: string; name: string; cost: number; icon: string | null; active: boolean };
 
 export type ApiErrorBody = {

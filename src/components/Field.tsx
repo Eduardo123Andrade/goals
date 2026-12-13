@@ -57,14 +57,37 @@ export function FormActions({
   );
 }
 
-/** Botão de exclusão em dois cliques (sem diálogos do navegador). */
-export function ConfirmDelete({ onConfirm, label = "Excluir" }: { onConfirm: () => void; label?: string }) {
+/** Ação em dois cliques (sem diálogos do navegador). */
+export function ConfirmAction({
+  label,
+  confirmLabel,
+  onConfirm,
+  tone = "danger",
+  disabled,
+}: {
+  label: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+  tone?: "danger" | "primary";
+  disabled?: boolean;
+}) {
+  if (disabled) {
+    return (
+      <button type="button" disabled>
+        {label}
+      </button>
+    );
+  }
   return (
-    <details className="confirm">
+    <details className={`confirm ${tone}`}>
       <summary>{label}</summary>
-      <button type="button" className="danger" onClick={onConfirm}>
-        Confirmar exclusão
+      <button type="button" className={tone} onClick={onConfirm}>
+        {confirmLabel}
       </button>
     </details>
   );
+}
+
+export function ConfirmDelete({ onConfirm, label = "Excluir" }: { onConfirm: () => void; label?: string }) {
+  return <ConfirmAction label={label} confirmLabel="Confirmar exclusão" onConfirm={onConfirm} />;
 }
