@@ -68,3 +68,82 @@ export const verification = sqliteTable(
   },
   (t) => [index("verification_identifier_idx").on(t.identifier)],
 );
+
+// ---------- Domínio ----------
+
+const id = () =>
+  text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID());
+
+const owner = () =>
+  text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" });
+
+export const cycles = sqliteTable(
+  "cycles",
+  {
+    id: id(),
+    userId: owner(),
+    name: text("name").notNull(),
+    startDate: text("start_date").notNull(), // YYYY-MM-DD
+    endDate: text("end_date").notNull(), // YYYY-MM-DD
+    status: text("status", { enum: ["active", "closed"] })
+      .notNull()
+      .default("active"),
+    ...timestamps,
+  },
+  (t) => [index("cycles_user_idx").on(t.userId)],
+);
+
+export const groups = sqliteTable(
+  "groups",
+  {
+    id: id(),
+    userId: owner(),
+    cycleId: text("cycle_id")
+      .notNull()
+      .references(() => cycles.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    weight: integer("weight").notNull(),
+    icon: text("icon"),
+    sort: integer("sort").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [index("groups_cycle_idx").on(t.cycleId), index("groups_user_idx").on(t.userId)],
+);
+
+export const goals = sqliteTable(
+  "goals",
+  {
+    id: id(),
+    userId: owner(),
+    groupId: text("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    target: integer("target").notNull(),
+    unit: text("unit").notNull(),
+    mode: text("mode", { enum: ["count", "position"] }).notNull(),
+    pointsPerUnit: integer("points_per_unit").notNull(),
+    completionBonus: integer("completion_bonus").notNull().default(0),
+    sort: integer("sort").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [index("goals_group_idx").on(t.groupId), index("goals_user_idx").on(t.userId)],
+);
+
+export const rewards = sqliteTable(
+  "rewards",
+  {
+    id: id(),
+    userId: owner(),
+    name: text("name").notNull(),
+    cost: integer("cost").notNull(),
+    icon: text("icon"),
+    active: integer("active", { mode: "boolean" }).notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [index("rewards_user_idx").on(t.userId)],
+);

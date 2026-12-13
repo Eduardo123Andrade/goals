@@ -1,7 +1,12 @@
 import { Hono } from "hono";
 import { type Auth, createAuth, type SessionUser } from "./auth";
+import { HttpError } from "./lib/http";
+import { cyclesRoute } from "./routes/cycles";
+import { goalsRoute } from "./routes/goals";
+import { groupsRoute } from "./routes/groups";
 import { health } from "./routes/health";
 import { me } from "./routes/me";
+import { rewardsRoute } from "./routes/rewards";
 import { testLogin } from "./routes/test-login";
 
 const REQUIRED_AUTH_VARS = ["BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"] as const;
@@ -37,6 +42,10 @@ export function createApp() {
 
   app.route("/health", health);
   app.route("/me", me);
+  app.route("/cycles", cyclesRoute);
+  app.route("/groups", groupsRoute);
+  app.route("/goals", goalsRoute);
+  app.route("/rewards", rewardsRoute);
 
   app.use("/test/*", async (c, next) => {
     if (c.env.ENVIRONMENT !== "test") return c.notFound();
@@ -47,6 +56,12 @@ export function createApp() {
   app.notFound((c) => c.json({ error: { code: "not_found", message: "Rota não encontrada" } }, 404));
 
   app.onError((err, c) => {
+    if (err instanceof HttpError) {
+      return c.json(
+        { error: { code: err.code, message: err.message, ...(err.fields ? { fields: err.fields } : {}) } },
+        err.status,
+      );
+    }
     console.error(err);
     return c.json({ error: { code: "internal", message: "Erro interno" } }, 500);
   });

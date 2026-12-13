@@ -7,5 +7,5 @@
     "jsx": "react-jsx",
     "types": ["vite/client"]
   },
-  "include": ["src", "test/setup-web.ts"]
+  "include": ["src", "shared", "test/setup-web.ts", "test/fake-api.ts", "test/render.tsx"]
 }

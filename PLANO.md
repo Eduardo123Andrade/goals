@@ -44,7 +44,8 @@ Regras:
 - Ao bater o `target`, o bônus de conclusão é creditado uma única vez.
 - **Saldo** = soma de `points_awarded` (+ bônus) − soma de `cost_snapshot` dos resgates. Não é permitido resgatar com saldo insuficiente.
 - **Progresso geral** do ciclo = média dos grupos ponderada por `weight`; progresso do grupo = média das metas.
-- Toda consulta é filtrada por `user_id` da sessão.
+- Toda consulta é filtrada por `user_id` da sessão (as tabelas de domínio guardam `user_id` direto, sem depender de joins para checar dono).
+- **Um ciclo ativo por vez** por usuário: criar/reabrir outro com um ativo responde 409.
 
 ## Backend
 
