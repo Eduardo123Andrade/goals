@@ -2,10 +2,10 @@ import { BrowserRouter, Route, Routes } from "react-router";
 import { Layout } from "./components/Layout";
 import { RequireAuth } from "./components/RequireAuth";
 import { CyclePage } from "./pages/CyclePage";
-import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { LojaPage } from "./pages/LojaPage";
 import { MetasPage } from "./pages/MetasPage";
+import { PainelPage } from "./pages/PainelPage";
 import { RegistrarPage } from "./pages/RegistrarPage";
 
 export function AppRoutes() {
@@ -19,7 +19,7 @@ export function AppRoutes() {
           </RequireAuth>
         }
       >
-        <Route index element={<HomePage />} />
+        <Route index element={<PainelPage />} />
         <Route path="registrar" element={<RegistrarPage />} />
         <Route path="metas" element={<MetasPage />} />
         <Route path="metas/:cycleId" element={<CyclePage />} />

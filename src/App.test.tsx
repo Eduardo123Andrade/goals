@@ -38,11 +38,12 @@ describe("rotas protegidas", () => {
     expect(screen.getByRole("button", { name: "Entrar com Google" })).toBeInTheDocument();
   });
 
-  it("com sessão, mostra a página inicial e o nome do usuário", () => {
+  it("com sessão, mostra o painel e o nome do usuário", async () => {
     state.session = { user: { name: "Ana Souza", image: null } };
     renderAt("/");
-    expect(screen.getByRole("heading", { name: "Olá, Ana!" })).toBeInTheDocument();
+    expect(screen.getByText("Ana Souza")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Painel" })).toBeInTheDocument();
   });
 
   it("enquanto carrega a sessão, não redireciona", () => {
@@ -51,10 +52,10 @@ describe("rotas protegidas", () => {
     expect(screen.getByText("Carregando…")).toBeInTheDocument();
   });
 
-  it("logado, /login volta para o início", () => {
+  it("logado, /login volta para o início", async () => {
     state.session = { user: { name: "Ana", image: null } };
     renderAt("/login");
-    expect(screen.getByRole("heading", { name: "Olá, Ana!" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Painel" })).toBeInTheDocument();
   });
 });
 

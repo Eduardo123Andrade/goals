@@ -127,31 +127,33 @@ function GoalEntry({
         {formatNumber(goal.progress)} / {formatNumber(goal.target)} {goal.unit}
       </div>
 
-      <form className="entry-form" onSubmit={handleSubmit} noValidate>
-        {!isPosition && (
-          <>
-            <button type="button" disabled={busy} onClick={() => submit({ amount: 1 })}>
-              +1
-            </button>
-            <button type="button" disabled={busy} onClick={() => submit({ amount: 5 })}>
-              +5
-            </button>
-          </>
-        )}
-        <input
-          type="number"
-          inputMode="numeric"
-          aria-label={isPosition ? `${goal.name}: onde você parou` : `${goal.name}: quantidade`}
-          placeholder={isPosition ? `${goal.unit} atual` : "qtd."}
-          min={isPosition ? goal.progress + 1 : 1}
-          max={isPosition ? goal.target : undefined}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-        />
-        <button type="submit" className="primary" disabled={busy || value.trim() === ""}>
-          Registrar
-        </button>
-      </form>
+      {isPosition && goal.completed ? null : (
+        <form className="entry-form" onSubmit={handleSubmit} noValidate>
+          {!isPosition && (
+            <>
+              <button type="button" disabled={busy} onClick={() => submit({ amount: 1 })}>
+                +1
+              </button>
+              <button type="button" disabled={busy} onClick={() => submit({ amount: 5 })}>
+                +5
+              </button>
+            </>
+          )}
+          <input
+            type="number"
+            inputMode="numeric"
+            aria-label={isPosition ? `${goal.name}: onde você parou` : `${goal.name}: quantidade`}
+            placeholder={isPosition ? `${goal.unit} atual` : "qtd."}
+            min={isPosition ? goal.progress + 1 : 1}
+            max={isPosition ? goal.target : undefined}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+          />
+          <button type="submit" className="primary" disabled={busy || value.trim() === ""}>
+            Registrar
+          </button>
+        </form>
+      )}
       {create.isError && (
         <p role="alert" className="form-error">
           {errorMessage(create.error)}
