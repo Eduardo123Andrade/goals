@@ -1,6 +1,14 @@
 import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
-import type { Cycle, Goal, Group, LogEntry, Redemption, Reward } from "../shared/schemas";
+import type { Cycle, DayPlan, Goal, Group, LogEntry, Redemption, Reward } from "../shared/schemas";
+
+type FakePlan = {
+  date: string;
+  bonus: number;
+  awarded: number;
+  locked: boolean;
+  items: { goalId: string; amount: number }[];
+};
 
 /** Backend em memória para testes de tela; imita as regras principais da API. */
 export function createFakeDb() {
@@ -13,6 +21,8 @@ export function createFakeDb() {
     redemptions: [] as Redemption[],
     /** Pontos extras (atalho para testes da loja). */
     bonusPoints: 0,
+    dailyPlanBonus: 20,
+    plans: [] as FakePlan[],
   };
 }
 
@@ -23,10 +33,40 @@ const nextId = (p: string) => `${p}-${++seq}`;
 const progressOf = (goalId: string) =>
   db.logs.filter((l) => l.goalId === goalId && l.kind === "progress").reduce((s, l) => s + l.amount, 0);
 function points() {
-  const earned = db.logs.reduce((s, l) => s + l.points, 0) + db.bonusPoints;
+  const earned =
+    db.logs.reduce((s, l) => s + l.points, 0) + db.bonusPoints + db.plans.reduce((s, p) => s + p.awarded, 0);
   const spent = db.redemptions.reduce((s, r) => s + r.cost, 0);
   return { earned, spent, balance: earned - spent };
 }
+const doneOn = (goalId: string, date: string) =>
+  db.logs
+    .filter((l) => l.goalId === goalId && l.date === date && l.kind === "progress")
+    .reduce((s, l) => s + l.amount, 0);
+const planComplete = (p: FakePlan) => p.items.length > 0 && p.items.every((i) => doneOn(i.goalId, p.date) >= i.amount);
+function planView(p: FakePlan): DayPlan {
+  return {
+    date: p.date,
+    bonus: p.bonus,
+    awarded: p.awarded,
+    locked: p.locked,
+    complete: planComplete(p),
+    items: p.items.map((i) => {
+      const goal = db.goals.find((g) => g.id === i.goalId) as Goal;
+      const group = db.groups.find((g) => g.id === goal.groupId) as Group;
+      const cycle = db.cycles.find((c) => c.id === group.cycleId) as Cycle;
+      return {
+        ...i,
+        goalName: goal.name,
+        groupName: group.name,
+        cycleName: cycle.name,
+        unit: goal.unit,
+        mode: goal.mode,
+        done: doneOn(i.goalId, p.date),
+      };
+    }),
+  };
+}
+const locked = (message: string) => HttpResponse.json({ error: { code: "plan_locked", message } }, { status: 409 });
 const badRequest = (message: string) =>
   HttpResponse.json({ error: { code: "invalid_entry", message } }, { status: 400 });
 const notFound = () => HttpResponse.json({ error: { code: "not_found", message: "Não encontrado" } }, { status: 404 });
@@ -161,7 +201,16 @@ export const handlers = [
       db.logs.push(earlyBonus);
     }
     const completed = after >= goal.target;
-    return HttpResponse.json({ log, bonus, earlyBonus, progress: after, completed }, { status: 201 });
+    let dayBonus: number | null = null;
+    const plan = db.plans.find((p) => p.date === body.date);
+    if (plan) {
+      plan.locked = true;
+      if (plan.awarded === 0 && plan.bonus > 0 && planComplete(plan)) {
+        plan.awarded = plan.bonus;
+        dayBonus = plan.bonus;
+      }
+    }
+    return HttpResponse.json({ log, bonus, earlyBonus, dayBonus, progress: after, completed }, { status: 201 });
   }),
   http.delete("/api/logs/:id", ({ params }) => {
     const log = db.logs.find((l) => l.id === params.id);
@@ -170,7 +219,37 @@ export const handlers = [
     const goal = db.goals.find((g) => g.id === log.goalId);
     const revokedBonus = Boolean(goal && progressOf(log.goalId) < goal.target);
     if (revokedBonus) db.logs = db.logs.filter((l) => !(l.goalId === log.goalId && l.kind !== "progress"));
-    return HttpResponse.json({ revokedBonus, progress: progressOf(log.goalId) });
+    const plan = db.plans.find((p) => p.date === log.date);
+    const revokedDayBonus = Boolean(plan && plan.awarded > 0 && !planComplete(plan));
+    if (plan && revokedDayBonus) plan.awarded = 0;
+    return HttpResponse.json({ revokedBonus, revokedDayBonus, progress: progressOf(log.goalId) });
+  }),
+  http.get("/api/settings", () => HttpResponse.json({ dailyPlanBonus: db.dailyPlanBonus })),
+  http.patch("/api/settings", async ({ request }) => {
+    db.dailyPlanBonus = ((await request.json()) as { dailyPlanBonus: number }).dailyPlanBonus;
+    return HttpResponse.json({ dailyPlanBonus: db.dailyPlanBonus });
+  }),
+  http.get("/api/plans/:date", ({ params }) => {
+    const plan = db.plans.find((p) => p.date === params.date);
+    return HttpResponse.json(plan ? planView(plan) : null);
+  }),
+  http.put("/api/plans/:date", async ({ params, request }) => {
+    const date = params.date as string;
+    const { items } = (await request.json()) as { items: FakePlan["items"] };
+    const existing = db.plans.find((p) => p.date === date);
+    if (existing?.locked || db.logs.some((l) => l.date === date && l.kind === "progress")) {
+      return locked("Você já registrou atividades neste dia: o plano precisa ser feito antes");
+    }
+    const plan: FakePlan = { date, bonus: db.dailyPlanBonus, awarded: 0, locked: false, items };
+    db.plans = [...db.plans.filter((p) => p.date !== date), plan];
+    return HttpResponse.json(planView(plan));
+  }),
+  http.delete("/api/plans/:date", ({ params }) => {
+    const plan = db.plans.find((p) => p.date === params.date);
+    if (!plan) return notFound();
+    if (plan.locked) return locked("O plano deste dia já está valendo");
+    db.plans = db.plans.filter((p) => p !== plan);
+    return new HttpResponse(null, { status: 204 });
   }),
   http.get("/api/rewards", () => HttpResponse.json([...db.rewards].sort((a, b) => a.cost - b.cost))),
   http.post("/api/rewards", async ({ request }) => {

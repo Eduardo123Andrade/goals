@@ -3,27 +3,17 @@ import { Hono } from "hono";
 import { isBeforeStart, isLockedOn } from "../../shared/deadline";
 import { logCreateSchema } from "../../shared/schemas";
 import type { AppEnv } from "../app";
-import { type Db, getDb } from "../db/client";
-import { cycles, goals, groups, logs } from "../db/schema";
+import { getDb } from "../db/client";
+import { dayPlans, goals, groups, logs } from "../db/schema";
 import { conflict, HttpError, notFound, parseBody } from "../lib/http";
 import { toLog } from "../lib/serialize";
 import { requireAuth } from "../middleware/auth";
+import { planRevokedByUndo, settleAfterEntry } from "../services/day-plan-store";
 import { loadGoalState } from "../services/goal-state";
 import { planEntry, planUndo, ScoringError } from "../services/scoring";
 import { findOwnCycle } from "./cycles";
+import { findGoalWithCycle } from "./goals";
 import { loadPoints } from "./points";
-
-/** Meta do usuário junto com o ciclo a que pertence. */
-async function findGoalWithCycle(db: Db, userId: string, goalId: string) {
-  const [row] = await db
-    .select({ goal: goals, cycle: cycles })
-    .from(goals)
-    .innerJoin(groups, eq(groups.id, goals.groupId))
-    .innerJoin(cycles, eq(cycles.id, groups.cycleId))
-    .where(and(eq(goals.id, goalId), eq(goals.userId, userId)));
-  if (!row) throw notFound("Meta");
-  return row;
-}
 
 function scoringError(err: unknown): never {
   if (err instanceof ScoringError) throw new HttpError(400, "invalid_entry", err.message);
@@ -110,6 +100,7 @@ export const logsRoute = new Hono<AppEnv>()
 
     const [logRow, ...bonusRows] = inserted.map((rows) => rows[0]);
     if (!logRow) throw new Error("insert sem retorno");
+    const dayBonus = await settleAfterEntry(db, c.var.user.id, data.date);
     const bonusRow = bonusRows.find((r) => r?.kind === "bonus");
     const earlyRow = bonusRows.find((r) => r?.kind === "early_bonus");
     return c.json(
@@ -117,6 +108,7 @@ export const logsRoute = new Hono<AppEnv>()
         log: toLog(logRow),
         bonus: bonusRow ? toLog(bonusRow) : null,
         earlyBonus: earlyRow ? toLog(earlyRow) : null,
+        dayBonus,
         progress: plan.progressAfter,
         completed: plan.progressAfter >= goal.target,
       },
@@ -155,7 +147,8 @@ export const logsRoute = new Hono<AppEnv>()
     ];
     const revokeWhere = and(eq(logs.goalId, goal.id), inArray(logs.kind, revokedKinds));
     const revoked = revokedKinds.length > 0 ? await db.query.logs.findMany({ where: revokeWhere }) : [];
-    const lost = log.points + revoked.reduce((s, b) => s + b.points, 0);
+    const dayPlan = await planRevokedByUndo(db, c.var.user.id, log);
+    const lost = log.points + revoked.reduce((s, b) => s + b.points, 0) + (dayPlan?.awarded ?? 0);
     const { balance } = await loadPoints(db, c.var.user.id);
     if (balance - lost < 0) {
       throw conflict(
@@ -163,11 +156,14 @@ export const logsRoute = new Hono<AppEnv>()
       );
     }
 
-    const deleteLog = db.delete(logs).where(eq(logs.id, log.id));
-    if (revokedKinds.length > 0) {
-      await db.batch([deleteLog, db.delete(logs).where(revokeWhere)]);
-    } else {
-      await deleteLog;
-    }
-    return c.json({ revokedBonus: revokedKinds.length > 0, progress: plan.progressAfter });
+    await db.batch([
+      db.delete(logs).where(eq(logs.id, log.id)),
+      ...(revokedKinds.length > 0 ? [db.delete(logs).where(revokeWhere)] : []),
+      ...(dayPlan ? [db.update(dayPlans).set({ awarded: 0 }).where(eq(dayPlans.id, dayPlan.id))] : []),
+    ]);
+    return c.json({
+      revokedBonus: revokedKinds.length > 0,
+      revokedDayBonus: dayPlan !== null,
+      progress: plan.progressAfter,
+    });
   });

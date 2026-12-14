@@ -198,3 +198,51 @@ export const redemptions = sqliteTable(
   },
   (t) => [index("redemptions_user_idx").on(t.userId)],
 );
+
+/** Configurações do usuário (uma linha por usuário, criada sob demanda). */
+export const settings = sqliteTable("settings", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  dailyPlanBonus: integer("daily_plan_bonus").notNull().default(20),
+  ...timestamps,
+});
+
+/**
+ * Plano do dia: metas com a quantidade a fazer naquela data. `bonus` é copiado das
+ * configurações quando o plano é salvo; `awarded` é o bônus creditado (0 ou `bonus`) quando
+ * todos os itens foram cumpridos. `lockedAt` marca o primeiro registro do dia: daí em diante o
+ * plano não muda.
+ */
+export const dayPlans = sqliteTable(
+  "day_plans",
+  {
+    id: id(),
+    userId: owner(),
+    date: text("date").notNull(), // YYYY-MM-DD
+    bonus: integer("bonus").notNull(),
+    awarded: integer("awarded").notNull().default(0),
+    lockedAt: integer("locked_at", { mode: "timestamp_ms" }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("day_plans_user_date").on(t.userId, t.date)],
+);
+
+export const dayPlanItems = sqliteTable(
+  "day_plan_items",
+  {
+    id: id(),
+    userId: owner(),
+    planId: text("plan_id")
+      .notNull()
+      .references(() => dayPlans.id, { onDelete: "cascade" }),
+    goalId: text("goal_id")
+      .notNull()
+      .references(() => goals.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+  },
+  (t) => [
+    uniqueIndex("day_plan_items_plan_goal").on(t.planId, t.goalId),
+    index("day_plan_items_goal_idx").on(t.goalId),
+  ],
+);

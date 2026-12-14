@@ -33,6 +33,7 @@ export const redemptionsRoute = new Hono<AppEnv>()
       `INSERT INTO redemptions (id, user_id, reward_id, name, icon, cost)
        SELECT ?1, ?2, ?3, ?4, ?5, ?6
        WHERE (SELECT coalesce(sum(points), 0) FROM logs WHERE user_id = ?2)
+           + (SELECT coalesce(sum(awarded), 0) FROM day_plans WHERE user_id = ?2)
            - (SELECT coalesce(sum(cost), 0) FROM redemptions WHERE user_id = ?2) >= ?6`,
     )
       .bind(id, userId, reward.id, reward.name, reward.icon, reward.cost)

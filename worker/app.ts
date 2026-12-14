@@ -9,9 +9,11 @@ import { groupsRoute } from "./routes/groups";
 import { health } from "./routes/health";
 import { logsRoute } from "./routes/logs";
 import { me } from "./routes/me";
+import { plansRoute } from "./routes/plans";
 import { pointsRoute } from "./routes/points";
 import { redemptionsRoute } from "./routes/redemptions";
 import { rewardsRoute } from "./routes/rewards";
+import { settingsRoute } from "./routes/settings";
 import { testLogin } from "./routes/test-login";
 
 const REQUIRED_AUTH_VARS = ["BETTER_AUTH_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"] as const;
@@ -53,6 +55,8 @@ export function createApp() {
   app.route("/rewards", rewardsRoute);
   app.route("/logs", logsRoute);
   app.route("/points", pointsRoute);
+  app.route("/plans", plansRoute);
+  app.route("/settings", settingsRoute);
   app.route("/dashboard", dashboardRoute);
   app.route("/redemptions", redemptionsRoute);
   app.route("/data", backupRoute);

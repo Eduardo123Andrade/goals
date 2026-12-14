@@ -7,6 +7,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { LojaPage } from "./pages/LojaPage";
 import { MetasPage } from "./pages/MetasPage";
 import { PainelPage } from "./pages/PainelPage";
+import { PlanejarPage } from "./pages/PlanejarPage";
 import { RegistrarRoutes } from "./pages/RegistrarPage";
 
 export function AppRoutes() {
@@ -21,6 +22,7 @@ export function AppRoutes() {
         }
       >
         <Route index element={<PainelPage />} />
+        <Route path="planejar" element={<PlanejarPage />} />
         <Route path="registrar/*" element={<RegistrarRoutes />} />
         <Route path="metas" element={<MetasPage />} />
         <Route path="metas/:cycleId" element={<CyclePage />} />

@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { Points } from "../../shared/schemas";
 import type { AppEnv } from "../app";
 import { type Db, getDb } from "../db/client";
-import { logs, redemptions } from "../db/schema";
+import { dayPlans, logs, redemptions } from "../db/schema";
 import { requireAuth } from "../middleware/auth";
 
 export async function loadPoints(db: Db, userId: string): Promise<Points> {
@@ -15,7 +15,12 @@ export async function loadPoints(db: Db, userId: string): Promise<Points> {
     .select({ spent: sql<number>`coalesce(sum(${redemptions.cost}), 0)` })
     .from(redemptions)
     .where(eq(redemptions.userId, userId));
-  const earned = Number(row?.earned ?? 0);
+  const [dayRow] = await db
+    .select({ awarded: sql<number>`coalesce(sum(${dayPlans.awarded}), 0)` })
+    .from(dayPlans)
+    .where(eq(dayPlans.userId, userId));
+  // Pontos ganhos = registros (com bônus de metas) + bônus dos planos do dia cumpridos.
+  const earned = Number(row?.earned ?? 0) + Number(dayRow?.awarded ?? 0);
   const spent = Number(spentRow?.spent ?? 0);
   return { earned, spent, balance: earned - spent };
 }

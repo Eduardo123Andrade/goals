@@ -26,6 +26,32 @@ async function cenario() {
   return { ana, atual };
 }
 
+/** Troca ids gerados no banco (que mudam ao importar) por posições estáveis. */
+function semVolateis(b: Backup) {
+  const goalPos = new Map<string, string>();
+  b.cycles.forEach((c, ci) => {
+    c.groups.forEach((g, gi) => {
+      g.goals.forEach((goal, i) => {
+        if (goal.key) goalPos.set(goal.key, `${ci}.${gi}.${i}`);
+      });
+    });
+  });
+  return {
+    ...b,
+    exportedAt: "",
+    cycles: b.cycles.map((c) => ({
+      ...c,
+      groups: c.groups.map((g) => ({ ...g, goals: g.goals.map((goal) => ({ ...goal, key: "" })) })),
+    })),
+    rewards: b.rewards.map((r) => ({ ...r, key: "" })),
+    redemptions: b.redemptions.map((r) => ({ ...r, rewardKey: r.rewardKey ? "" : null })),
+    dayPlans: (b.dayPlans ?? []).map((p) => ({
+      ...p,
+      items: p.items.map((i) => ({ ...i, goalKey: goalPos.get(i.goalKey) ?? "?" })),
+    })),
+  };
+}
+
 describe("exportar e importar", () => {
   it("exporta tudo do usuário num formato estável", async () => {
     const { ana } = await cenario();
@@ -52,21 +78,41 @@ describe("exportar e importar", () => {
     const bruno = await loginClient("bruno@example.com");
 
     const res = await bruno.post<ImportSummary>("/api/data/import", backup);
-    expect(res.body).toEqual({ cycles: 2, goals: 2, logs: 3, rewards: 1, redemptions: 1 });
+    expect(res.body).toEqual({ cycles: 2, goals: 2, logs: 3, rewards: 1, redemptions: 1, dayPlans: 0 });
     expect((await bruno.get<Points>("/api/points")).body).toEqual((await ana.get<Points>("/api/points")).body);
 
     const reexport = (await bruno.get<Backup>("/api/data/export")).body;
-    const semVolateis = (b: Backup) => ({
-      ...b,
-      exportedAt: "",
-      rewards: b.rewards.map((r) => ({ ...r, key: "" })),
-      redemptions: b.redemptions.map((r) => ({ ...r, rewardKey: r.rewardKey ? "" : null })),
-    });
     expect(semVolateis(reexport)).toEqual(semVolateis(backup));
 
     // O resgate continua ligado à recompensa importada.
     const [red] = (await bruno.get<Redemption[]>("/api/redemptions")).body;
     expect(red?.rewardId).toBeTruthy();
+  });
+
+  it("leva planos do dia (com o bônus creditado) e a configuração do bônus", async () => {
+    const ana = await loginClient("ana@example.com");
+    const cycle = await ana.makeCycle({ startDate: "2027-01-01", endDate: "2027-03-31" });
+    const group = await ana.makeGroup(cycle.id);
+    const goal = await ana.makeGoal(group.id, { target: 10 });
+    await ana.patch("/api/settings", { dailyPlanBonus: 35 });
+    await ana.put("/api/plans/2027-01-05", { items: [{ goalId: goal.id, amount: 2 }] });
+    await ana.put("/api/plans/2027-01-06", { items: [{ goalId: goal.id, amount: 1 }] });
+    await ana.post("/api/logs", { goalId: goal.id, date: "2027-01-05", amount: 2 });
+    const backup = (await ana.get<Backup>("/api/data/export")).body;
+    expect(backup.settings).toEqual({ dailyPlanBonus: 35 });
+    expect(backup.dayPlans).toEqual([
+      expect.objectContaining({ date: "2027-01-05", bonus: 35, awarded: 35, lockedAt: expect.any(Number) }),
+      expect.objectContaining({ date: "2027-01-06", awarded: 0, lockedAt: null }),
+    ]);
+
+    const bruno = await loginClient("bruno@example.com");
+    const res = await bruno.post<ImportSummary>("/api/data/import", backup);
+    expect(res.body).toMatchObject({ dayPlans: 2 });
+    expect((await bruno.get<Points>("/api/points")).body).toEqual((await ana.get<Points>("/api/points")).body);
+    expect(semVolateis((await bruno.get<Backup>("/api/data/export")).body)).toEqual(semVolateis(backup));
+
+    const broken = { ...backup, dayPlans: [{ ...backup.dayPlans?.[0], items: [{ goalKey: "x", amount: 1 }] }] };
+    expect((await bruno.post("/api/data/import", broken)).status).toBe(400);
   });
 
   it("preserva prazo e bônus antecipado; arquivos antigos sem esses campos continuam válidos", async () => {

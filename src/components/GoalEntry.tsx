@@ -29,7 +29,8 @@ export function GoalEntry({
       setValue("");
       const bonus = res.bonus ? ` 🎉 Meta concluída! +${formatNumber(res.bonus.points)} de bônus` : "";
       const early = res.earlyBonus ? ` ⏱️ Antes do prazo: +${formatNumber(res.earlyBonus.points)}` : "";
-      onFeedback(`${goal.name}: +${formatNumber(res.log.points)} pontos.${bonus}${early}`);
+      const day = res.dayBonus ? ` ✅ Plano do dia cumprido! +${formatNumber(res.dayBonus)}` : "";
+      onFeedback(`${goal.name}: +${formatNumber(res.log.points)} pontos.${bonus}${early}${day}`);
     } catch {
       // erro exibido abaixo via create.error
     }

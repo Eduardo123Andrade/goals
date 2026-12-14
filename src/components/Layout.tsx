@@ -21,6 +21,7 @@ export function Layout() {
           <NavLink to="/" end>
             Painel
           </NavLink>
+          <NavLink to="/planejar">Planejar</NavLink>
           <NavLink to="/registrar">Registrar</NavLink>
           <NavLink to="/metas">Metas</NavLink>
           <NavLink to="/loja">Loja</NavLink>
