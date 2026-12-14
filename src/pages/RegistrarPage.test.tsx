@@ -20,6 +20,8 @@ function seed() {
       completionBonus: 250,
       dueDate: null,
       earlyBonus: 0,
+      lockAfterDue: false,
+      startDate: null,
       sort: 0,
     },
     {
@@ -33,6 +35,8 @@ function seed() {
       completionBonus: 0,
       dueDate: null,
       earlyBonus: 0,
+      lockAfterDue: false,
+      startDate: null,
       sort: 1,
     },
   );
@@ -49,6 +53,8 @@ const corda = {
   completionBonus: 0,
   dueDate: null,
   earlyBonus: 0,
+  lockAfterDue: false,
+  startDate: null,
   sort: 0,
 };
 
@@ -218,6 +224,47 @@ describe("Registrar — tela do grupo", () => {
     fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2027-01-17" } });
     await within(aulas).findByText(/faltam 3 dias/);
     expect(within(livro).queryByText(/Prazo/)).not.toBeInTheDocument();
+  });
+
+  it("prazo com bloqueio: depois dele a meta vai para Prazo encerrado, sem botões", async () => {
+    seed();
+    // Hoje (fake timers) é 15/01/2027.
+    Object.assign(db.goals[0] ?? {}, { dueDate: "2027-01-14", lockAfterDue: true });
+    Object.assign(db.goals[1] ?? {}, { dueDate: "2027-01-14" });
+    openGroup();
+    const aulas = await screen.findByRole("article", { name: "Aulas" });
+    expect(within(aulas).getByText("Prazo encerrado")).toBeInTheDocument();
+    expect(within(aulas).getByText(/Registros bloqueados/)).toBeInTheDocument();
+    expect(within(aulas).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByText("Prazo encerrado (1)")).toBeInTheDocument();
+    // Sem bloqueio, a meta continua aberta mesmo com o prazo vencido.
+    expect(
+      within(screen.getByRole("article", { name: "Livro" })).getByRole("button", { name: "Registrar" }),
+    ).toBeInTheDocument();
+
+    // Voltando para o dia do prazo, ainda dá para registrar.
+    fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2027-01-14" } });
+    // O cartão sai de "Prazo encerrado" e volta para as abertas (novo elemento).
+    const reopened = await screen.findByRole("button", { name: "+1" });
+    expect(reopened.closest("article")).toHaveAccessibleName("Aulas");
+    expect(screen.queryByText(/Prazo encerrado/)).not.toBeInTheDocument();
+  });
+
+  it("meta que ainda não começou fica em Próximas, sem botões", async () => {
+    seed();
+    // Hoje (fake timers) é 15/01/2027.
+    Object.assign(db.goals[0] ?? {}, { startDate: "2027-01-16", dueDate: "2027-01-22" });
+    openGroup();
+    const aulas = await screen.findByRole("article", { name: "Aulas" });
+    expect(within(aulas).getByText("Ainda não começou")).toBeInTheDocument();
+    expect(within(aulas).getByText(/Registros a partir de/)).toBeInTheDocument();
+    expect(within(aulas).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByText("Próximas (1)")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2027-01-16" } });
+    const plus = await screen.findByRole("button", { name: "+1" });
+    expect(plus.closest("article")).toHaveAccessibleName("Aulas");
+    expect(screen.queryByText(/Próximas/)).not.toBeInTheDocument();
   });
 
   it("meta de posição envia a página atual e mostra erro da API", async () => {

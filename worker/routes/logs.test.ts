@@ -195,6 +195,76 @@ describe("bônus antes do prazo", () => {
   });
 });
 
+describe("bloqueio depois do prazo", () => {
+  async function semana(lockAfterDue: boolean) {
+    const ana = await loginClient("ana@example.com");
+    const cycle = await ana.makeCycle({ startDate: "2027-01-01", endDate: "2027-03-31" });
+    const group = await ana.makeGroup(cycle.id);
+    const goal = await ana.makeGoal(group.id, { name: "Leitura", target: 14, dueDate: "2027-01-07", lockAfterDue });
+    return { ana, goal };
+  }
+
+  it("aceita até o dia do prazo e recusa depois", async () => {
+    const { ana, goal } = await semana(true);
+    expect(goal).toMatchObject({ lockAfterDue: true });
+    expect((await ana.post("/api/logs", { goalId: goal.id, date: "2027-01-07", amount: 2 })).status).toBe(201);
+    const late = await ana.post("/api/logs", { goalId: goal.id, date: "2027-01-08", amount: 1 });
+    expect(late.status).toBe(409);
+    expect(late.body).toMatchObject({ error: { code: "deadline_passed", fields: { date: expect.any(String) } } });
+    expect(await points(ana)).toMatchObject({ earned: 2 * 15 });
+  });
+
+  it("sem bloqueio, o prazo só orienta e registros depois dele valem", async () => {
+    const { ana, goal } = await semana(false);
+    expect((await ana.post("/api/logs", { goalId: goal.id, date: "2027-01-20", amount: 1 })).status).toBe(201);
+  });
+
+  it("bloqueio sem prazo não tem efeito; ligar depois passa a valer", async () => {
+    const ana = await loginClient("ana@example.com");
+    const cycle = await ana.makeCycle({ startDate: "2027-01-01", endDate: "2027-03-31" });
+    const group = await ana.makeGroup(cycle.id);
+    const goal = await ana.makeGoal(group.id, { lockAfterDue: true });
+    expect((await ana.post("/api/logs", { goalId: goal.id, date: "2027-03-01", amount: 1 })).status).toBe(201);
+    await ana.patch(`/api/goals/${goal.id}`, { dueDate: "2027-02-01" });
+    expect((await ana.post("/api/logs", { goalId: goal.id, date: "2027-03-02", amount: 1 })).status).toBe(409);
+  });
+});
+
+describe("início da meta", () => {
+  async function semana2() {
+    const ana = await loginClient("ana@example.com");
+    const cycle = await ana.makeCycle({ startDate: "2027-01-01", endDate: "2027-03-31" });
+    const group = await ana.makeGroup(cycle.id);
+    const goal = await ana.makeGoal(group.id, {
+      name: "Semana 2",
+      target: 14,
+      startDate: "2027-01-08",
+      dueDate: "2027-01-14",
+      lockAfterDue: true,
+    });
+    return { ana, goal };
+  }
+
+  it("recusa registros antes do início e aceita a partir dele", async () => {
+    const { ana, goal } = await semana2();
+    expect(goal).toMatchObject({ startDate: "2027-01-08" });
+    const early = await ana.post("/api/logs", { goalId: goal.id, date: "2027-01-07", amount: 1 });
+    expect(early.status).toBe(409);
+    expect(early.body).toMatchObject({ error: { code: "not_started", fields: { date: expect.any(String) } } });
+    expect((await ana.post("/api/logs", { goalId: goal.id, date: "2027-01-08", amount: 1 })).status).toBe(201);
+    expect((await ana.post("/api/logs", { goalId: goal.id, date: "2027-01-15", amount: 1 })).status).toBe(409);
+  });
+
+  it("início depois do prazo é recusado ao criar e ao editar", async () => {
+    const { ana, goal } = await semana2();
+    const bad = await ana.patch(`/api/goals/${goal.id}`, { startDate: "2027-01-20" });
+    expect(bad.status).toBe(400);
+    expect(bad.body).toMatchObject({ error: { fields: { startDate: expect.any(String) } } });
+    const badDue = await ana.patch(`/api/goals/${goal.id}`, { dueDate: "2027-01-05" });
+    expect(badDue.status).toBe(400);
+  });
+});
+
 describe("isolamento", () => {
   it("um usuário não registra, lista nem desfaz nas metas de outro", async () => {
     const { ana, cycle, aulas } = await setup();

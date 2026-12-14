@@ -25,8 +25,10 @@ const goalSchema = z.object({
   pointsPerUnit: nonNeg,
   completionBonus: nonNeg,
   // Opcionais: arquivos exportados antes do prazo existir continuam válidos.
+  startDate: isoDate.nullable().default(null),
   dueDate: isoDate.nullable().default(null),
   earlyBonus: nonNeg.default(0),
+  lockAfterDue: z.boolean().default(false),
   sort: int,
   logs: z.array(logSchema),
 });

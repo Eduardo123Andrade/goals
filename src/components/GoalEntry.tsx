@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { isBeforeStart, isLockedOn } from "../../shared/deadline";
 import type { GoalWithProgress } from "../../shared/schemas";
 import { errorMessage } from "../lib/api";
 import { daysBetween } from "../lib/date";
@@ -19,6 +20,8 @@ export function GoalEntry({
   const create = useCreateLog();
   const [value, setValue] = useState("");
   const isPosition = goal.mode === "position";
+  const locked = isLockedOn(goal, date);
+  const notStarted = isBeforeStart(goal, date);
 
   async function submit(input: { amount?: number; position?: number }) {
     try {
@@ -42,10 +45,15 @@ export function GoalEntry({
   const busy = create.isPending;
 
   return (
-    <article className={`card entry${goal.completed ? " done" : ""}`} aria-label={goal.name}>
+    <article
+      className={`card entry${goal.completed ? " done" : ""}${locked || notStarted ? " locked" : ""}`}
+      aria-label={goal.name}
+    >
       <header>
         <strong>{goal.name}</strong>
         {goal.completed && <span className="badge active">Concluída</span>}
+        {locked && !goal.completed && <span className="badge">Prazo encerrado</span>}
+        {notStarted && <span className="badge">Ainda não começou</span>}
       </header>
       <ProgressBar value={goal.progress} max={goal.target} label={`Progresso de ${goal.name}`} />
       <div className="muted">
@@ -53,7 +61,13 @@ export function GoalEntry({
       </div>
       <Deadline goal={goal} date={date} />
 
-      {isPosition && goal.completed ? null : (
+      {notStarted ? (
+        <div className="muted">Registros a partir de {formatShortDate(goal.startDate as string)}.</div>
+      ) : locked ? (
+        <div className="muted">
+          Registros bloqueados: o prazo terminou em {formatShortDate(goal.dueDate as string)}.
+        </div>
+      ) : isPosition && goal.completed ? null : (
         <form className="entry-form" onSubmit={handleSubmit} noValidate>
           {!isPosition && (
             <>
@@ -94,7 +108,7 @@ export function GoalEntry({
  * decide o bônus antecipado). Some quando a meta está concluída ou o prazo já passou.
  */
 function Deadline({ goal, date }: { goal: GoalWithProgress; date: string }) {
-  if (!goal.dueDate || goal.completed) return null;
+  if (!goal.dueDate || goal.completed || isBeforeStart(goal, date)) return null;
   const days = daysBetween(date, goal.dueDate);
   if (days < 0) return null;
   const bonus = goal.earlyBonus > 0 ? goal.earlyBonus : null;

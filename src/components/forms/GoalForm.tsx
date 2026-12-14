@@ -27,8 +27,10 @@ export function GoalForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
       mode: initial?.mode ?? "count",
       pointsPerUnit: initial?.pointsPerUnit?.toString() ?? "10",
       completionBonus: initial?.completionBonus?.toString() ?? "0",
+      startDate: initial?.startDate ?? "",
       dueDate: initial?.dueDate ?? "",
       earlyBonus: initial?.earlyBonus?.toString() ?? "0",
+      lockAfterDue: initial?.lockAfterDue ? "1" : "",
     },
     schema,
     toPayload: (v) => ({
@@ -38,8 +40,10 @@ export function GoalForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
       mode: v.mode,
       pointsPerUnit: num(v.pointsPerUnit),
       completionBonus: num(v.completionBonus),
+      startDate: v.startDate || null,
       dueDate: v.dueDate || null,
       earlyBonus: num(v.earlyBonus),
+      lockAfterDue: v.dueDate !== "" && v.lockAfterDue === "1",
     }),
     onSubmit,
   });
@@ -80,6 +84,9 @@ export function GoalForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
         </Field>
       </div>
       <div className="row">
+        <Field label="Início (opcional)" error={f.errors.startDate}>
+          {(p) => <input {...p} type="date" value={f.values.startDate} onChange={f.set("startDate")} />}
+        </Field>
         <Field label="Prazo (opcional)" error={f.errors.dueDate}>
           {(p) => <input {...p} type="date" value={f.values.dueDate} onChange={f.set("dueDate")} />}
         </Field>
@@ -87,6 +94,16 @@ export function GoalForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
           {(p) => <input {...p} type="number" min={0} value={f.values.earlyBonus} onChange={f.set("earlyBonus")} />}
         </Field>
       </div>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={f.values.lockAfterDue === "1"}
+          disabled={f.values.dueDate === ""}
+          onChange={(e) => f.set("lockAfterDue")({ target: { value: e.target.checked ? "1" : "" } })}
+        />{" "}
+        Bloquear registros depois do prazo
+        <span className="muted"> (para metas semanais: o que não for feito até o prazo fica para a próxima)</span>
+      </label>
       <FormActions submitting={f.submitting} submitLabel={submitLabel} onCancel={onCancel} formError={f.formError} />
     </form>
   );

@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { isBeforeStart, isLockedOn } from "../../shared/deadline";
 import { logCreateSchema } from "../../shared/schemas";
 import type { AppEnv } from "../app";
 import { type Db, getDb } from "../db/client";
@@ -56,6 +57,16 @@ export const logsRoute = new Hono<AppEnv>()
     if (data.date < cycle.startDate || data.date > cycle.endDate) {
       throw new HttpError(400, "validation", "Data fora do ciclo", {
         date: `Escolha uma data entre ${cycle.startDate} e ${cycle.endDate}`,
+      });
+    }
+    if (isBeforeStart(goal, data.date)) {
+      throw new HttpError(409, "not_started", `Esta meta só aceita registros a partir de ${goal.startDate}`, {
+        date: `Registros só a partir de ${goal.startDate}`,
+      });
+    }
+    if (isLockedOn(goal, data.date)) {
+      throw new HttpError(409, "deadline_passed", `O prazo desta meta terminou em ${goal.dueDate}`, {
+        date: `Registros só até ${goal.dueDate}`,
       });
     }
 

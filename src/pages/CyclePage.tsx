@@ -212,8 +212,10 @@ function GoalRow({ goal }: { goal: Goal }) {
           {formatNumber(goal.target)} {goal.unit} · {modeLabels[goal.mode]} · {formatNumber(goal.pointsPerUnit)} pts/
           {goal.unit}
           {goal.completionBonus > 0 && ` · bônus ${formatNumber(goal.completionBonus)}`}
+          {goal.startDate && ` · início ${formatDate(goal.startDate)}`}
           {goal.dueDate && ` · prazo ${formatDate(goal.dueDate)}`}
           {goal.dueDate && goal.earlyBonus > 0 && ` (+${formatNumber(goal.earlyBonus)} se antes)`}
+          {goal.dueDate && goal.lockAfterDue && " · bloqueia depois do prazo"}
         </div>
       </div>
       <div className="actions">

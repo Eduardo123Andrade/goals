@@ -65,8 +65,17 @@ export const handlers = [
     return HttpResponse.json(group, { status: 201 });
   }),
   http.post("/api/goals", async ({ request }) => {
-    const body = (await request.json()) as Omit<Goal, "id" | "sort">;
-    const goal: Goal = { id: nextId("m"), sort: db.goals.length, ...body };
+    const body = (await request.json()) as Omit<Goal, "id" | "sort" | "lockAfterDue" | "startDate"> & {
+      lockAfterDue?: boolean;
+      startDate?: string | null;
+    };
+    const goal: Goal = {
+      id: nextId("m"),
+      sort: db.goals.length,
+      ...body,
+      lockAfterDue: body.lockAfterDue ?? false,
+      startDate: body.startDate ?? null,
+    };
     db.goals.push(goal);
     return HttpResponse.json(goal, { status: 201 });
   }),
@@ -105,6 +114,18 @@ export const handlers = [
     const body = (await request.json()) as { goalId: string; date: string; amount?: number; position?: number };
     const goal = db.goals.find((g) => g.id === body.goalId);
     if (!goal) return notFound();
+    if (goal.startDate !== null && body.date < goal.startDate) {
+      return HttpResponse.json(
+        { error: { code: "not_started", message: `Esta meta só aceita registros a partir de ${goal.startDate}` } },
+        { status: 409 },
+      );
+    }
+    if (goal.lockAfterDue && goal.dueDate !== null && body.date > goal.dueDate) {
+      return HttpResponse.json(
+        { error: { code: "deadline_passed", message: `O prazo desta meta terminou em ${goal.dueDate}` } },
+        { status: 409 },
+      );
+    }
     const before = progressOf(goal.id);
     const amount = goal.mode === "position" ? (body.position ?? 0) - before : (body.amount ?? 0);
     if (amount <= 0) return badRequest(`A posição deve ser maior que a atual (${before})`);
