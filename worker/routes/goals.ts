@@ -4,7 +4,7 @@ import { windowError } from "../../shared/deadline";
 import { goalCreateSchema, goalUpdateSchema } from "../../shared/schemas";
 import type { AppEnv } from "../app";
 import { type Db, getDb } from "../db/client";
-import { goals } from "../db/schema";
+import { cycles, goals, groups } from "../db/schema";
 import { conflict, ensureNotEmpty, HttpError, notFound, parseBody } from "../lib/http";
 import { toGoal } from "../lib/serialize";
 import { requireAuth } from "../middleware/auth";
@@ -20,6 +20,18 @@ export async function findOwnGoal(db: Db, userId: string, id: string) {
 function checkWindow(goal: { startDate: string | null; dueDate: string | null }) {
   const message = windowError(goal);
   if (message) throw new HttpError(400, "validation", "Dados inválidos", { startDate: message });
+}
+
+/** Meta do usuário junto com o ciclo a que pertence. */
+export async function findGoalWithCycle(db: Db, userId: string, goalId: string) {
+  const [row] = await db
+    .select({ goal: goals, cycle: cycles })
+    .from(goals)
+    .innerJoin(groups, eq(groups.id, goals.groupId))
+    .innerJoin(cycles, eq(cycles.id, groups.cycleId))
+    .where(and(eq(goals.id, goalId), eq(goals.userId, userId)));
+  if (!row) throw notFound("Meta");
+  return row;
 }
 
 export const goalsRoute = new Hono<AppEnv>()

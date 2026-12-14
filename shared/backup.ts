@@ -18,6 +18,8 @@ const logSchema = z.object({
 });
 
 const goalSchema = z.object({
+  /** Identifica a meta dentro do arquivo (planos do dia apontam para ela). */
+  key: z.string().optional(),
   name: z.string().min(1).max(120),
   target: int.min(1),
   unit: z.string().min(1).max(30),
@@ -75,11 +77,26 @@ export const backupSchema = z
         createdAt: nonNeg,
       }),
     ),
+    // Opcionais: arquivos exportados antes do plano do dia continuam válidos.
+    settings: z.object({ dailyPlanBonus: nonNeg }).optional(),
+    dayPlans: z
+      .array(
+        z.object({
+          date: isoDate,
+          bonus: nonNeg,
+          awarded: nonNeg,
+          lockedAt: nonNeg.nullable(),
+          items: z.array(z.object({ goalKey: z.string(), amount: int.min(1) })),
+        }),
+      )
+      .default([]),
   })
   .refine(
     (b) => {
       const earned = b.cycles.flatMap((c) => c.groups.flatMap((g) => g.goals.flatMap((goal) => goal.logs)));
-      const balance = earned.reduce((s, l) => s + l.points, 0) - b.redemptions.reduce((s, r) => s + r.cost, 0);
+      const dayBonus = b.dayPlans.reduce((s, p) => s + p.awarded, 0);
+      const balance =
+        earned.reduce((s, l) => s + l.points, 0) + dayBonus - b.redemptions.reduce((s, r) => s + r.cost, 0);
       return balance >= 0;
     },
     { message: "O arquivo gastaria mais pontos do que ganhou", path: ["redemptions"] },
@@ -87,4 +104,11 @@ export const backupSchema = z
 
 // Tipo de entrada: prazo e bônus antecipado são opcionais (arquivos antigos).
 export type Backup = z.input<typeof backupSchema>;
-export type ImportSummary = { cycles: number; goals: number; logs: number; rewards: number; redemptions: number };
+export type ImportSummary = {
+  cycles: number;
+  goals: number;
+  logs: number;
+  rewards: number;
+  redemptions: number;
+  dayPlans: number;
+};

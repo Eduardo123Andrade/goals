@@ -31,6 +31,7 @@ export function client(cookie: string) {
     get: <T = Json>(path: string) => call<T>("GET", path),
     post: <T = Json>(path: string, body?: unknown) => call<T>("POST", path, body ?? {}),
     patch: <T = Json>(path: string, body: unknown) => call<T>("PATCH", path, body),
+    put: <T = Json>(path: string, body: unknown) => call<T>("PUT", path, body),
     del: (path: string) => call("DELETE", path),
 
     async makeCycle(over: Json = {}) {

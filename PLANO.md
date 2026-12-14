@@ -49,6 +49,7 @@ Regras:
 - Registros só em ciclo **ativo** e com data dentro do período do ciclo.
 - **Bloqueio por prazo** (`lock_after_due`, opcional por meta): com prazo definido, registros com data depois dele são recusados (409 `deadline_passed`); o dia do prazo ainda vale e vale a data do registro, não a de hoje. Para metas semanais (leitura, treinos); metas progressivas deixam desligado e o prazo só orienta.
 - **Início da meta** (`start_date`, opcional): registros com data anterior são recusados (409 `not_started`), para não adiantar a cota da semana seguinte. Precisa ser igual ou anterior ao prazo. Na tela Registrar, metas que ainda não começaram ficam em "Próximas".
+- **Plano do dia** (`day_plans` + `day_plan_items`): metas com a quantidade a fazer numa data. Cumprindo todos os itens (soma dos registros de progresso da meta naquela data), credita um **bônus fixo** (`settings.daily_plan_bonus`, padrão 20, copiado para o plano ao salvar) guardado em `day_plans.awarded`; desfazer estorna. O plano só muda antes do **primeiro registro do dia** (`locked_at`), e não pode ser criado para um dia que já tem registros. Itens só de metas abertas que aceitem registro na data. O saldo soma `awarded`.
 - O bônus fica numa linha própria (`kind = 'bonus'`) com índice único por meta, então o banco impede bônus duplicado mesmo em requisições simultâneas.
 - **Vários ciclos ativos** por usuário (ex.: "Estudos" e "Saúde" em paralelo); o saldo de pontos é um só para todos. (Até a fase 7 era um ciclo ativo por vez.)
 
@@ -86,6 +87,8 @@ Camadas: **rota** (valida entrada com Zod, chama serviço) → **serviço** (reg
 | GET | `/api/dashboard/:cycleId` | progresso geral, por grupo/meta, série diária, ritmo necessário, saldo |
 | GET/POST/PATCH/DELETE | `/api/rewards[/:id]` | recompensas |
 | GET/POST | `/api/redemptions` | histórico / resgatar (checa saldo) |
+| GET/PUT/DELETE | `/api/plans/:date` | plano do dia (PUT substitui os itens; recusa com 409 depois do primeiro registro) |
+| GET/PATCH | `/api/settings` | configurações (valor do bônus do plano do dia) |
 | GET | `/api/data/export` · POST `/api/data/import` | backup em JSON dos dados do usuário (importar substitui tudo, numa transação) |
 
 ### Regras importantes

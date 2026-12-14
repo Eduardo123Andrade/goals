@@ -80,7 +80,19 @@ export const logCreateSchema = z
     path: ["amount"],
   });
 
+export const settingsUpdateSchema = z.object({ dailyPlanBonus: nonNegativeInt(100_000) });
+
+export const dayPlanPutSchema = z.object({
+  items: z
+    .array(z.object({ goalId: z.string().min(1), amount: positiveInt(100_000) }))
+    .min(1, "Escolha ao menos uma meta")
+    .max(50, "Máximo de 50 metas por dia")
+    .refine((items) => new Set(items.map((i) => i.goalId)).size === items.length, "Meta repetida no plano"),
+});
+
 export type LogCreate = z.input<typeof logCreateSchema>;
+export type SettingsUpdate = z.infer<typeof settingsUpdateSchema>;
+export type DayPlanPut = z.infer<typeof dayPlanPutSchema>;
 export type CycleCreate = z.infer<typeof cycleCreateSchema>;
 export type CycleUpdate = z.infer<typeof cycleUpdateSchema>;
 export type GroupCreate = z.infer<typeof groupCreateSchema>;
@@ -134,10 +146,35 @@ export type LogCreated = {
   log: LogEntry;
   bonus: LogEntry | null;
   earlyBonus: LogEntry | null;
+  /** Bônus do plano do dia creditado por este registro (o plano acabou de ser cumprido). */
+  dayBonus: number | null;
   progress: number;
   completed: boolean;
 };
-export type LogUndone = { revokedBonus: boolean; progress: number };
+export type LogUndone = { revokedBonus: boolean; revokedDayBonus: boolean; progress: number };
+export type Settings = { dailyPlanBonus: number };
+export type DayPlanItem = {
+  goalId: string;
+  goalName: string;
+  groupName: string;
+  cycleName: string;
+  unit: string;
+  mode: GoalMode;
+  /** Quanto planejou fazer no dia. */
+  amount: number;
+  /** Quanto registrou na meta nesse dia. */
+  done: number;
+};
+export type DayPlan = {
+  date: string;
+  bonus: number;
+  /** Bônus já creditado (0 enquanto o plano não foi cumprido). */
+  awarded: number;
+  /** Já houve registro nesse dia: o plano não muda mais. */
+  locked: boolean;
+  complete: boolean;
+  items: DayPlanItem[];
+};
 export type Points = { earned: number; spent: number; balance: number };
 export type Redemption = {
   id: string;

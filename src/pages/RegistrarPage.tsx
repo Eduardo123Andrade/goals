@@ -1,11 +1,12 @@
 import { useId, useState } from "react";
-import { Link, Route, Routes, useParams, useSearchParams } from "react-router";
+import { Link, Route, Routes, useParams } from "react-router";
 import type { Cycle, GroupWithGoals } from "../../shared/schemas";
+import { DatePicker, useEntryDate } from "../components/DatePicker";
 import { DayLogs } from "../components/DayLogs";
+import { DayPlanBanner } from "../components/DayPlanBanner";
 import { GoalEntry } from "../components/GoalEntry";
 import { ProgressBar } from "../components/ProgressBar";
 import { errorMessage } from "../lib/api";
-import { clampDate, todayLocal } from "../lib/date";
 import { formatDate, formatPercent, formatShortDate } from "../lib/format";
 import { isExpired, isUpcoming, openFirst, summarizeGroup } from "../lib/groupSummary";
 import { useCycles, useCycleTree } from "../lib/queries";
@@ -17,43 +18,6 @@ export function RegistrarRoutes() {
       <Route index element={<RegistrarPage />} />
       <Route path=":cycleId/:groupId" element={<RegistrarGroupPage />} />
     </Routes>
-  );
-}
-
-/**
- * Data escolhida para registrar, guardada na URL (`?data=AAAA-MM-DD`) para não se perder
- * ao entrar num grupo e voltar. Sem data na URL, usa hoje limitado ao período.
- */
-function useEntryDate(min: string, max: string) {
-  const [params, setParams] = useSearchParams();
-  const raw = params.get("data");
-  const date = clampDate(raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : todayLocal(), min, max);
-  const setDate = (value: string) => setParams({ data: value }, { replace: true });
-  return [date, setDate] as const;
-}
-
-function DatePicker({
-  date,
-  min,
-  max,
-  onChange,
-}: {
-  date: string;
-  min: string;
-  max: string;
-  onChange: (d: string) => void;
-}) {
-  return (
-    <label className="date-picker">
-      Data{" "}
-      <input
-        type="date"
-        value={date}
-        min={min}
-        max={max}
-        onChange={(e) => e.target.value && onChange(e.target.value)}
-      />
-    </label>
   );
 }
 
@@ -93,6 +57,7 @@ function Overview({ cycles }: { cycles: Cycle[] }) {
         <h1>Registrar</h1>
         <DatePicker date={date} min={min} max={max} onChange={setDate} />
       </div>
+      <DayPlanBanner date={date} />
       {cycles.map((c) => (
         <CycleGroups key={c.id} cycleId={c.id} date={date} showTitle={multiple} />
       ))}

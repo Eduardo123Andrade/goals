@@ -116,7 +116,7 @@ describe("desfazer registro", () => {
     expect(await points(ana)).toMatchObject({ earned: 45 + 250 });
 
     const undo = await ana.del(`/api/logs/${done.body.log.id}`);
-    expect(undo.body).toEqual({ revokedBonus: true, progress: 2 });
+    expect(undo.body).toEqual({ revokedBonus: true, revokedDayBonus: false, progress: 2 });
     expect(await points(ana)).toMatchObject({ earned: 30 });
 
     // Concluir de novo credita o bônus novamente (não ficou duplicado nem perdido).
@@ -129,7 +129,11 @@ describe("desfazer registro", () => {
     const first = await ana.post<LogCreated>("/api/logs", { goalId: livro.id, date: "2027-01-10", position: 20 });
     const second = await ana.post<LogCreated>("/api/logs", { goalId: livro.id, date: "2027-01-11", position: 30 });
     expect((await ana.del(`/api/logs/${first.body.log.id}`)).status).toBe(400);
-    expect((await ana.del(`/api/logs/${second.body.log.id}`)).body).toEqual({ revokedBonus: false, progress: 20 });
+    expect((await ana.del(`/api/logs/${second.body.log.id}`)).body).toEqual({
+      revokedBonus: false,
+      revokedDayBonus: false,
+      progress: 20,
+    });
     expect((await ana.del(`/api/logs/${first.body.log.id}`)).status).toBe(200);
   });
 
@@ -188,7 +192,11 @@ describe("bônus antes do prazo", () => {
   it("desfazer estorna os dois bônus e concluir de novo credita outra vez", async () => {
     const { ana, goal } = await semana();
     const done = await ana.post<LogCreated>("/api/logs", { goalId: goal.id, date: "2027-01-03", amount: 7 });
-    expect((await ana.del(`/api/logs/${done.body.log.id}`)).body).toEqual({ revokedBonus: true, progress: 0 });
+    expect((await ana.del(`/api/logs/${done.body.log.id}`)).body).toEqual({
+      revokedBonus: true,
+      revokedDayBonus: false,
+      progress: 0,
+    });
     expect(await points(ana)).toMatchObject({ earned: 0 });
     const again = await ana.post<LogCreated>("/api/logs", { goalId: goal.id, date: "2027-01-04", amount: 7 });
     expect(again.body.earlyBonus?.points).toBe(2);

@@ -5,6 +5,8 @@ import type {
   CycleCreate,
   CycleTree,
   CycleUpdate,
+  DayPlan,
+  DayPlanPut,
   Goal,
   GoalCreate,
   GoalUpdate,
@@ -20,6 +22,8 @@ import type {
   Reward,
   RewardCreate,
   RewardUpdate,
+  Settings,
+  SettingsUpdate,
 } from "../../shared/schemas";
 import { api, apiFetch } from "./api";
 
@@ -40,6 +44,9 @@ export const keys = {
   redemptions: ["redemptions"] as const,
   points: ["points"] as const,
   dashboard: (cycleId: string, today: string) => ["cycles", cycleId, "dashboard", today] as const,
+  plans: ["plans"] as const,
+  plan: (date: string) => ["plans", date] as const,
+  settings: ["settings"] as const,
 };
 
 export const useCycles = () => useQuery({ queryKey: keys.cycles, queryFn: () => api.get<Cycle[]>("/cycles") });
@@ -102,6 +109,7 @@ function useLogMutation<V, R>(fn: (v: V) => Promise<R>) {
         qc.invalidateQueries({ queryKey: keys.cycles }),
         qc.invalidateQueries({ queryKey: keys.allLogs }),
         qc.invalidateQueries({ queryKey: keys.points }),
+        qc.invalidateQueries({ queryKey: keys.plans }),
       ]),
   });
 }
@@ -137,3 +145,33 @@ function useRedemptionMutation<V, R>(fn: (v: V) => Promise<R>) {
 export const useRedeem = () =>
   useRedemptionMutation((rewardId: string) => api.post<Redemption>("/redemptions", { rewardId }));
 export const useUndoRedemption = () => useRedemptionMutation((id: string) => api.del(`/redemptions/${id}`));
+
+export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: () => api.get<Settings>("/settings") });
+
+export function useUpdateSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: SettingsUpdate) => api.patch<Settings>("/settings", v),
+    onSuccess: (data) => qc.setQueryData(keys.settings, data),
+  });
+}
+
+/** Plano do dia (`null` se ainda não foi feito). */
+export const useDayPlan = (date: string) =>
+  useQuery({ queryKey: keys.plan(date), queryFn: () => api.get<DayPlan | null>(`/plans/${date}`) });
+
+export function useSavePlan(date: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: DayPlanPut) => apiFetch<DayPlan>(`/plans/${date}`, { method: "PUT", body: v }),
+    onSuccess: (data) => qc.setQueryData(keys.plan(date), data),
+  });
+}
+
+export function useDeletePlan(date: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.del(`/plans/${date}`),
+    onSuccess: () => qc.setQueryData(keys.plan(date), null),
+  });
+}

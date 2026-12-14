@@ -112,7 +112,10 @@ describe("Registrar — visão geral", () => {
     expect(within(estudos).getByText("Próximo prazo: 20 de jan. (faltam 5 dias)")).toBeInTheDocument();
     expect(within(estudos).queryByRole("article")).not.toBeInTheDocument();
 
-    const cards = screen.getAllByRole("link").map((a) => a.getAttribute("aria-label"));
+    const cards = screen
+      .getAllByRole("link")
+      .filter((a) => a.classList.contains("group-card"))
+      .map((a) => a.getAttribute("aria-label"));
     expect(cards).toEqual(["Estudos", "Saúde", "Leitura (concluído)"]);
     expect(
       within(screen.getByRole("link", { name: "Leitura (concluído)" })).getByText("✓ Concluído"),
