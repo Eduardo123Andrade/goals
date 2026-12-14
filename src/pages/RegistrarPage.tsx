@@ -7,7 +7,7 @@ import { ProgressBar } from "../components/ProgressBar";
 import { errorMessage } from "../lib/api";
 import { clampDate, todayLocal } from "../lib/date";
 import { formatDate, formatPercent, formatShortDate } from "../lib/format";
-import { openFirst, summarizeGroup } from "../lib/groupSummary";
+import { isExpired, isUpcoming, openFirst, summarizeGroup } from "../lib/groupSummary";
 import { useCycles, useCycleTree } from "../lib/queries";
 
 /** Rotas de /registrar: visão geral (cards de grupo) e a tela de um grupo. */
@@ -109,7 +109,7 @@ function CycleGroups({ cycleId, date, showTitle }: { cycleId: string; date: stri
   const cycle = tree.data;
   const groups = cycle.groups.filter((g) => g.goals.length > 0);
   const inRange = date >= cycle.startDate && date <= cycle.endDate;
-  const ordered = openFirst(groups, (g) => summarizeGroup(g.goals, date).completed);
+  const ordered = openFirst(groups, (g) => summarizeGroup(g.goals, date).closed);
 
   return (
     <section className="cycle-section" aria-labelledby={showTitle ? titleId : undefined}>
@@ -149,11 +149,16 @@ function GroupCard({ cycleId, group, date }: { cycleId: string; group: GroupWith
     </strong>
   );
 
-  if (s.completed) {
+  if (s.closed) {
+    const label = s.completed ? "concluído" : "prazo encerrado";
     return (
-      <Link to={to} className="card group-card closed" aria-label={`${group.name} (concluído)`}>
+      <Link to={to} className="card group-card closed" aria-label={`${group.name} (${label})`}>
         {title}
-        <span className="badge active">✓ Concluído</span>
+        {s.completed ? (
+          <span className="badge active">✓ Concluído</span>
+        ) : (
+          <span className="badge">Prazo encerrado</span>
+        )}
       </Link>
     );
   }
@@ -206,8 +211,10 @@ function GroupEntries({
 }) {
   const [date, setDate] = useEntryDate(range.startDate, range.endDate);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const open = group.goals.filter((g) => !g.completed);
+  const open = group.goals.filter((g) => !g.completed && !isExpired(g, date) && !isUpcoming(g, date));
+  const upcoming = group.goals.filter((g) => isUpcoming(g, date));
   const done = group.goals.filter((g) => g.completed);
+  const expired = group.goals.filter((g) => isExpired(g, date));
 
   return (
     <section>
@@ -230,7 +237,12 @@ function GroupEntries({
       </p>
 
       {group.goals.length === 0 && <p>Este grupo ainda não tem metas.</p>}
-      {open.length === 0 && done.length > 0 && <p className="muted">Todas as metas deste grupo foram concluídas. 🎉</p>}
+      {open.length === 0 && done.length > 0 && expired.length === 0 && (
+        <p className="muted">Todas as metas deste grupo foram concluídas. 🎉</p>
+      )}
+      {open.length === 0 && (expired.length > 0 || upcoming.length > 0) && (
+        <p className="muted">Nenhuma meta aceita registros nesta data.</p>
+      )}
 
       <div className="entry-grid">
         {open.map((goal) => (
@@ -243,6 +255,28 @@ function GroupEntries({
           <summary>Concluídas ({done.length})</summary>
           <div className="entry-grid">
             {done.map((goal) => (
+              <GoalEntry key={goal.id} goal={goal} date={date} onFeedback={setFeedback} />
+            ))}
+          </div>
+        </details>
+      )}
+
+      {upcoming.length > 0 && (
+        <details className="done-goals">
+          <summary>Próximas ({upcoming.length})</summary>
+          <div className="entry-grid">
+            {upcoming.map((goal) => (
+              <GoalEntry key={goal.id} goal={goal} date={date} onFeedback={setFeedback} />
+            ))}
+          </div>
+        </details>
+      )}
+
+      {expired.length > 0 && (
+        <details className="done-goals">
+          <summary>Prazo encerrado ({expired.length})</summary>
+          <div className="entry-grid">
+            {expired.map((goal) => (
               <GoalEntry key={goal.id} goal={goal} date={date} onFeedback={setFeedback} />
             ))}
           </div>

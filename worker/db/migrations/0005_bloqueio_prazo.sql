@@ -1,0 +1,1 @@
+ALTER TABLE `goals` ADD `lock_after_due` integer DEFAULT false NOT NULL;

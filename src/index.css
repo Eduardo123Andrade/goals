@@ -406,6 +406,15 @@ button.danger {
   border-color: color-mix(in srgb, var(--ok) 50%, transparent);
 }
 
+.entry.locked {
+  opacity: 0.7;
+}
+
+.form .check {
+  display: block;
+  font-size: 0.9rem;
+}
+
 .entry-form {
   display: flex;
   gap: 0.4rem;

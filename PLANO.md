@@ -47,6 +47,8 @@ Regras:
 - Toda consulta é filtrada por `user_id` da sessão (as tabelas de domínio guardam `user_id` direto, sem depender de joins para checar dono).
 - Meta de **posição**: a posição precisa avançar e não pode passar do alvo; só o registro mais recente pode ser desfeito (desfazer um do meio bagunçaria as posições seguintes). Não é possível trocar o tipo de uma meta que já tem registros.
 - Registros só em ciclo **ativo** e com data dentro do período do ciclo.
+- **Bloqueio por prazo** (`lock_after_due`, opcional por meta): com prazo definido, registros com data depois dele são recusados (409 `deadline_passed`); o dia do prazo ainda vale e vale a data do registro, não a de hoje. Para metas semanais (leitura, treinos); metas progressivas deixam desligado e o prazo só orienta.
+- **Início da meta** (`start_date`, opcional): registros com data anterior são recusados (409 `not_started`), para não adiantar a cota da semana seguinte. Precisa ser igual ou anterior ao prazo. Na tela Registrar, metas que ainda não começaram ficam em "Próximas".
 - O bônus fica numa linha própria (`kind = 'bonus'`) com índice único por meta, então o banco impede bônus duplicado mesmo em requisições simultâneas.
 - **Vários ciclos ativos** por usuário (ex.: "Estudos" e "Saúde" em paralelo); o saldo de pontos é um só para todos. (Até a fase 7 era um ciclo ativo por vez.)
 

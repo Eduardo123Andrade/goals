@@ -36,14 +36,20 @@ const goalFields = z.object({
   mode: z.enum(goalModes),
   pointsPerUnit: nonNegativeInt(100_000),
   completionBonus: nonNegativeInt(1_000_000),
+  /** Início opcional: registros com data anterior são recusados (ex.: semana que ainda não começou). */
+  startDate: isoDate.nullable(),
   /** Prazo opcional: concluir antes dele credita `earlyBonus`. */
   dueDate: isoDate.nullable(),
   earlyBonus: nonNegativeInt(1_000_000),
+  /** Recusa registros com data depois do prazo. Sem prazo, não tem efeito. */
+  lockAfterDue: z.boolean(),
 });
 export const goalCreateSchema = goalFields.extend({
   completionBonus: goalFields.shape.completionBonus.default(0),
+  startDate: goalFields.shape.startDate.default(null),
   dueDate: goalFields.shape.dueDate.default(null),
   earlyBonus: goalFields.shape.earlyBonus.default(0),
+  lockAfterDue: goalFields.shape.lockAfterDue.default(false),
 });
 // Sem defaults: no Zod 4, `.partial()` mantém o `.default()` e um PATCH parcial zeraria os bônus.
 export const goalUpdateSchema = goalFields.omit({ groupId: true }).extend({ sort: z.number().int() }).partial();
@@ -103,8 +109,10 @@ export type Goal = {
   mode: GoalMode;
   pointsPerUnit: number;
   completionBonus: number;
+  startDate: string | null;
   dueDate: string | null;
   earlyBonus: number;
+  lockAfterDue: boolean;
   sort: number;
 };
 export type Group = { id: string; cycleId: string; name: string; weight: number; icon: string | null; sort: number };

@@ -58,8 +58,10 @@ export const backupRoute = new Hono<AppEnv>()
                 mode: goal.mode,
                 pointsPerUnit: goal.pointsPerUnit,
                 completionBonus: goal.completionBonus,
+                startDate: goal.startDate,
                 dueDate: goal.dueDate,
                 earlyBonus: goal.earlyBonus,
+                lockAfterDue: goal.lockAfterDue,
                 sort: goal.sort,
                 logs: logRows
                   .filter((l) => l.goalId === goal.id)

@@ -128,9 +128,13 @@ export const goals = sqliteTable(
     mode: text("mode", { enum: ["count", "position"] }).notNull(),
     pointsPerUnit: integer("points_per_unit").notNull(),
     completionBonus: integer("completion_bonus").notNull().default(0),
+    /** Início opcional (YYYY-MM-DD): registros com data anterior são recusados. */
+    startDate: text("start_date"),
     /** Prazo opcional (YYYY-MM-DD). Concluir antes dele credita `earlyBonus`. */
     dueDate: text("due_date"),
     earlyBonus: integer("early_bonus").notNull().default(0),
+    /** Com prazo definido, recusa registros com data depois dele (metas semanais, por exemplo). */
+    lockAfterDue: integer("lock_after_due", { mode: "boolean" }).notNull().default(false),
     sort: integer("sort").notNull().default(0),
     ...timestamps,
   },

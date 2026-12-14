@@ -36,6 +36,20 @@
       "when": 1797024498116,
       "tag": "0004_prazo",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797237516280,
+      "tag": "0005_bloqueio_prazo",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797238462661,
+      "tag": "0006_inicio_meta",
+      "breakpoints": true
     }
   ]
 }
